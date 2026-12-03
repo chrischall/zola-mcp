@@ -5,7 +5,7 @@
 
 ### Bug Fixes
 
-* **client:** accept accounts that have no registry ([#314](https://github.com/chrischall/zola-mcp/issues/314)) ([5370166](https://github.com/chrischall/zola-mcp/commit/53701664053779d7e5cdcd2a538c90a22ef84dad))
+* **client:** accept accounts that have no registry (thanks @mewelling) ([#314](https://github.com/chrischall/zola-mcp/issues/314)) ([5370166](https://github.com/chrischall/zola-mcp/commit/53701664053779d7e5cdcd2a538c90a22ef84dad))
 * **deps:** bump the production-dependencies group with 3 updates ([#312](https://github.com/chrischall/zola-mcp/issues/312)) ([536beb6](https://github.com/chrischall/zola-mcp/commit/536beb66e7a853192f5c4bcc8ca77f64b888d3d0))
 
 ## [2.2.2](https://github.com/chrischall/zola-mcp/compare/v2.2.1...v2.2.2) (2026-11-07)
