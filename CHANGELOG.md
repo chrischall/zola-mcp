@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.2.4](https://github.com/chrischall/zola-mcp/compare/v2.2.3...v2.2.4) (2026-12-05)
+
+
+### Bug Fixes
+
+* adopt mcp-utils 3.13 shared kit (brief view, mint hints, bridge port) ([#321](https://github.com/chrischall/zola-mcp/issues/321)) ([4fe00c6](https://github.com/chrischall/zola-mcp/commit/4fe00c6577539ed91df387a1efc1d061ff83df36))
+* **deps:** bump mcp-utils to 3.13.1 and address 3.13 kit review follow-ups ([#323](https://github.com/chrischall/zola-mcp/issues/323)) ([58649cc](https://github.com/chrischall/zola-mcp/commit/58649cca61ad3dafa67ae5b50f8049887f56c05a))
+* **deps:** bump the security group across 1 directory with 2 updates ([e54be64](https://github.com/chrischall/zola-mcp/commit/e54be64221456bbedb5c5919681b1d2134d9f8ec))
+
 ## [2.2.3](https://github.com/chrischall/zola-mcp/compare/v2.2.2...v2.2.3) (2026-12-03)
 
 
