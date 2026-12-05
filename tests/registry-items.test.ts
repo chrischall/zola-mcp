@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { textOf } from '@chrischall/mcp-utils/test';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { client } from '../src/client.js';
 import {
   searchRegistryProducts,
@@ -37,7 +38,7 @@ const MOCK_REGISTRY_META = {
 };
 
 describe('registry-items tools', () => {
-  let reqSpy: ReturnType<typeof vi.spyOn<typeof client, 'requestMobile'>>;
+  let reqSpy: MockInstance<typeof client.requestMobile>;
 
   beforeEach(() => {
     reqSpy = setupClientMocks();
@@ -171,7 +172,7 @@ describe('registry-items tools', () => {
     );
     expect(reqSpy).toHaveBeenCalledTimes(1);
     expect(reqSpy).toHaveBeenCalledWith('DELETE', '/v3/registries/registry-1/items/item-1');
-    expect(JSON.parse(result.content[0].text as string)).toEqual({ removed: 'item-1', name: 'Stand Mixer' });
+    expect(JSON.parse(textOf(result) as string)).toEqual({ removed: 'item-1', name: 'Stand Mixer' });
   });
 
   // The collection is only readable from the PUBLIC registry page, but the
@@ -197,7 +198,7 @@ describe('registry-items tools', () => {
         removeRegistryItem(client, { collection_item_id: 'item-7', confirmToken }, ctx)
       );
       expect(reqSpy).toHaveBeenCalledWith('DELETE', '/v3/registries/registry-1/items/item-7');
-      expect(JSON.parse(result.content[0].text as string)).toEqual({ removed: 'item-7', name: null });
+      expect(JSON.parse(textOf(result) as string)).toEqual({ removed: 'item-7', name: null });
     });
   }
 

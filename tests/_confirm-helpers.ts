@@ -1,3 +1,5 @@
+import { beforeEach } from 'vitest';
+import { CONFIRM_ENV_KEYS, restoreEnvAfterEach } from '@chrischall/mcp-utils/test';
 import type { CallToolResult, ServerContext } from '@modelcontextprotocol/server';
 import type { GatedResult } from '../src/tools/_confirm.js';
 
@@ -47,18 +49,14 @@ export async function confirmed(call: GatedCall): Promise<CallToolResult> {
   return asToolResult(await call(NO_ELICIT_CTX, confirmToken));
 }
 
-/** The env the confirm layer reads; cleared per test so the default mode applies. */
-export const CONFIRM_ENV_KEYS = ['MCP_CONFIRM_MODE', 'MCP_CONFIRM_TTL_SECONDS', 'MCP_CONFIRM_SECRET'] as const;
-
-export function snapshotConfirmEnv(): Record<string, string | undefined> {
-  const saved = Object.fromEntries(CONFIRM_ENV_KEYS.map((k) => [k, process.env[k]]));
-  for (const k of CONFIRM_ENV_KEYS) delete process.env[k];
-  return saved;
-}
-
-export function restoreConfirmEnv(saved: Record<string, string | undefined>): void {
-  for (const k of CONFIRM_ENV_KEYS) {
-    if (saved[k] === undefined) delete process.env[k];
-    else process.env[k] = saved[k];
-  }
+/**
+ * Clear the confirm layer's env before each test (so the default mode
+ * applies) and restore it after — the kit's `CONFIRM_ENV_KEYS` and
+ * `restoreEnvAfterEach`. Call at describe or file level.
+ */
+export function isolateConfirmEnv(): void {
+  restoreEnvAfterEach(CONFIRM_ENV_KEYS);
+  beforeEach(() => {
+    for (const k of CONFIRM_ENV_KEYS) delete process.env[k];
+  });
 }

@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { textOf } from '@chrischall/mcp-utils/test';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { client } from '../src/client.js';
 import {
   getCurrentTheme,
@@ -10,7 +11,7 @@ import {
 import { setupClientMocks } from './_fixtures.js';
 
 describe('website-theme tools', () => {
-  let reqSpy: ReturnType<typeof vi.spyOn<typeof client, 'requestMobile'>>;
+  let reqSpy: MockInstance<typeof client.requestMobile>;
 
   beforeEach(() => {
     reqSpy = setupClientMocks();
@@ -26,7 +27,7 @@ describe('website-theme tools', () => {
     } as never);
     const result = await getWebsiteCustomizations(client);
     expect(reqSpy).toHaveBeenCalledWith('GET', '/v3/websites/website-customizations/context');
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed.customization_view.theme_key).toBe('galata');
   });
 
@@ -36,7 +37,7 @@ describe('website-theme tools', () => {
     } as never);
     const result = await getCurrentTheme(client);
     expect(reqSpy).toHaveBeenCalledWith('GET', '/v3/themes/current');
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed.key).toBe('galata');
   });
 
@@ -71,7 +72,7 @@ describe('website-theme tools', () => {
       theme_key: 'galata',
       theme_layout_type: 'MULTI_PAGE',
     });
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed.key).toBe('galata');
   });
 
@@ -210,7 +211,7 @@ describe('website-theme tools', () => {
     reqSpy.mockImplementation(wipeMock as never);
 
     const result = await updateWebsiteCustomization(client, { header_font_family_id: 7 });
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
 
     expect(parsed.current_style_customizations.accent_color).toBe('B20033');
     expect(parsed.current_style_customizations.background_color).toBe('FFFFFF');

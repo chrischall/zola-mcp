@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { textOf } from '@chrischall/mcp-utils/test';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { client } from '../src/client.js';
 import { listGuests, addGuest, updateGuestAddress, removeGuest } from '../src/tools/guests.js';
 import { setupClientMocks } from './_fixtures.js';
@@ -64,7 +65,7 @@ const MOCK_DIRECTORY = {
 };
 
 describe('guest tools (mobile API)', () => {
-  let reqSpy: ReturnType<typeof vi.spyOn<typeof client, 'requestMobile'>>;
+  let reqSpy: MockInstance<typeof client.requestMobile>;
 
   beforeEach(() => {
     reqSpy = setupClientMocks();
@@ -84,7 +85,7 @@ describe('guest tools (mobile API)', () => {
       '/v3/guestlists/directory/wedding-accounts/1000001',
       { sort_by_name_asc: true }
     );
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed.stats.num_guests).toBe(193);
     expect(parsed.guest_groups).toHaveLength(1);
     expect(parsed.guest_groups[0].guests[0].first_name).toBe('Pat');
@@ -102,7 +103,7 @@ describe('guest tools (mobile API)', () => {
 
     const result = await listGuests(client);
 
-    const text = result.content[0].text as string;
+    const text = textOf(result) as string;
     for (const leaked of ['Alta Vista', 'Apt 2', 'Chicago', '60613', 'pat@example.com', '555-0100', '555-0101']) {
       expect(text).not.toContain(leaked);
     }
@@ -131,7 +132,7 @@ describe('guest tools (mobile API)', () => {
 
     const result = await listGuests(client, { view: 'full' });
 
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed.guest_groups).toEqual(MOCK_DIRECTORY.data.guest_groups);
   });
 
@@ -300,7 +301,7 @@ describe('guest tools (mobile API)', () => {
 
     const result = await addGuest(client, FULL_ARGS);
 
-    expect(JSON.parse(result.content[0].text)).toEqual(CREATED_GROUP.data);
+    expect(JSON.parse(textOf(result))).toEqual(CREATED_GROUP.data);
   });
 
   it('addGuest: a 2xx without a created guest_group_id fails loudly with the body', async () => {
@@ -380,6 +381,6 @@ describe('guest tools (mobile API)', () => {
       '/v3/guestlists/groups/wedding-accounts/1000001/delete',
       { wedding_account_id: 1000001, guest_group_ids: [3000001] }
     );
-    expect(result.content[0].text).toContain('3000001');
+    expect(textOf(result)).toContain('3000001');
   });
 });

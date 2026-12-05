@@ -1,3 +1,4 @@
+import { textOf } from '@chrischall/mcp-utils/test';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ZolaClient } from '../src/client.js';
 import { getGiftTracker, getRegistry, listEvents } from '../src/tools/events.js';
@@ -109,7 +110,7 @@ describe('accounts without a registry', () => {
     });
 
     const result = await listEvents(zola);
-    const events = JSON.parse(result.content[0].text as string) as Array<{ name: string }>;
+    const events = JSON.parse(textOf(result) as string) as Array<{ name: string }>;
 
     expect(events).toHaveLength(1);
     expect(events[0].name).toBe('Reception');

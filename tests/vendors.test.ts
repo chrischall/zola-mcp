@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { textOf } from '@chrischall/mcp-utils/test';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { client } from '../src/client.js';
 import { listVendors, searchVendors, addVendor, updateVendor, removeVendor } from '../src/tools/vendors.js';
 import { setupClientMocks } from './_fixtures.js';
@@ -44,7 +45,7 @@ const MOCK_LIST_RESPONSE = {
 };
 
 describe('vendor tools (mobile API)', () => {
-  let reqSpy: ReturnType<typeof vi.spyOn<typeof client, 'requestMobile'>>;
+  let reqSpy: MockInstance<typeof client.requestMobile>;
 
   beforeEach(() => {
     reqSpy = setupClientMocks();
@@ -60,7 +61,7 @@ describe('vendor tools (mobile API)', () => {
     const result = await listVendors(client);
 
     expect(reqSpy).toHaveBeenCalledWith('POST', '/v3/account-vendors/booked-list', {});
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed).toHaveLength(2);
     expect(parsed[0].vendor_name).toBe('Doubletree by Hilton');
     expect(parsed[0].booked).toBe(true);
@@ -80,7 +81,7 @@ describe('vendor tools (mobile API)', () => {
       query: 'Zoom',
       taxonomy_key: 'wedding-photographers',
     });
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed).toHaveLength(1);
     expect(parsed[0].name).toBe('Zoom Wedding Studio');
   });
@@ -94,7 +95,7 @@ describe('vendor tools (mobile API)', () => {
       vendor_type: 'PHOTOGRAPHER',
       name: 'Zoom Wedding Studio',
       city: 'Charlotte',
-      state: 'NC',
+      state_province: 'NC',
       reference_vendor_id: 513236,
     });
 
@@ -116,7 +117,7 @@ describe('vendor tools (mobile API)', () => {
     reqSpy.mockResolvedValueOnce(noSlots as never);
 
     await expect(
-      addVendor(client, { vendor_type: 'PHOTOGRAPHER', name: 'Test', city: 'NYC', state: 'NY' })
+      addVendor(client, { vendor_type: 'PHOTOGRAPHER', name: 'Test', city: 'NYC', state_province: 'NY' })
     ).rejects.toThrow('No unbooked slot for vendor type "PHOTOGRAPHER"');
   });
 
@@ -247,6 +248,6 @@ describe('vendor tools (mobile API)', () => {
     const result = await removeVendor(client, { uuid: 'vendor-uuid-1' });
 
     expect(reqSpy).toHaveBeenCalledWith('POST', '/v3/account-vendors/vendor/unbook', { uuid: 'vendor-uuid-1' });
-    expect(result.content[0].text).toContain('vendor-uuid-1');
+    expect(textOf(result)).toContain('vendor-uuid-1');
   });
 });

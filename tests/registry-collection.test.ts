@@ -424,9 +424,10 @@ describe('the intermittent 403', () => {
     const err = await fetchRegistryCollection(stubClient({ key: 'k', public: true }), {
       fetchImpl: fetchImpl as unknown as typeof fetch,
       backoffBaseMs: 0,
-    }).catch((e) => e as RegistryReadError);
+    }).catch((e: unknown) => e as RegistryReadError);
 
     expect(fetchImpl).toHaveBeenCalledTimes(3);
+    if (!(err instanceof RegistryReadError)) throw new Error('expected a RegistryReadError');
     expect(err.step).toBe('fetch:blocked');
     expect(err.message).toMatch(/bot-detection or rate-limiting rather than an auth failure/);
     // The next person's instinct is "point it at mobile-api"; say why that fails.
@@ -451,7 +452,7 @@ describe('the intermittent 403', () => {
     vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: TimerHandler, ms?: number) => {
       delays.push(ms ?? 0);
       return realSetTimeout(fn as () => void, 0);
-    }) as typeof setTimeout);
+    }) as unknown as typeof setTimeout);
 
     const fetchImpl = vi.fn().mockResolvedValue(fail(429));
     await fetchRegistryCollection(stubClient({ key: 'k', public: true }), {
