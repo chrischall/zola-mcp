@@ -130,6 +130,7 @@ The top-level `plugin.json` is a stub (`0.1.0`); the live plugin manifest is `.c
 
 Registry limits (the 100-char `server.json` description), the version-carrying files, and the release-please flow (never hand-bump a version or create a tag) are fleet conventions: see `docs/fleet-conventions.md` in [`chrischall/workflows`](https://github.com/chrischall/workflows). `tests/packaging.test.ts` checks them here.
 
+<!-- pr-workflow:v3 -->
 ## Pull requests & release notes
 
 Fleet policy — Conventional-Commit PR titles, labels, the auto-review /
