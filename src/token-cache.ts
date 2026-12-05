@@ -21,6 +21,7 @@
 
 import {
   createFileStatePersistence,
+  reportCacheWriteFailure as reportCacheWriteFailureFor,
   resolveStateFile,
   type SyncStatePersistence,
 } from '@chrischall/mcp-utils/session';
@@ -91,18 +92,11 @@ export function createRefreshTokenCache(
 }
 
 /**
- * Report a cache write that failed. Not fatal: the token is re-mintable from
- * the bridge, so a lost write costs the next cold start a re-bootstrap rather
- * than access. Worth saying, though — a read-only data dir otherwise looks
- * exactly like a server that never caches, which is the failure this module was
- * added to remove.
- *
- * stderr only; stdout is the JSON-RPC channel.
+ * Report a cache write that failed (the fleet's `onPersistError` reporter).
+ * Not fatal: the token is re-mintable from the bridge, so a lost write costs
+ * the next cold start a re-bootstrap rather than access. stderr only.
  */
-export function reportCacheWriteFailure(err: unknown): void {
-  const detail = err instanceof Error ? err.message : String(err);
-  console.error(
-    `[zola-mcp] could not cache the refresh token (${detail}); continuing without the ` +
-      'cache — every restart will need the browser bridge again until this is fixed.'
-  );
-}
+export const reportCacheWriteFailure = reportCacheWriteFailureFor('zola-mcp', {
+  what: 'the refresh token',
+  consequence: 'need the browser bridge again',
+});

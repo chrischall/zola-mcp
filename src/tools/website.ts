@@ -184,7 +184,7 @@ export function registerWebsiteTools(server: McpServer, client: ZolaClient): voi
       page_id: z.number().describe('Page ID from list_pages'),
       hidden: z.boolean().describe('true to hide the page, false to show it'),
     }),
-    annotations: { destructiveHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     _meta: familyMeta('turn-on-off'),
   }, (args) => setPageHidden(client, args));
 
@@ -193,7 +193,7 @@ export function registerWebsiteTools(server: McpServer, client: ZolaClient): voi
     inputSchema: z.object({
       page_ids: z.array(z.number()).describe('Full ordered list of page IDs in desired nav order'),
     }),
-    annotations: { destructiveHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args) => reorderPages(client, args));
 
@@ -209,7 +209,7 @@ export function registerWebsiteTools(server: McpServer, client: ZolaClient): voi
       hidden: z.boolean().optional().describe('Hide the page from the public site'),
       customization: z.unknown().optional().describe('Layout customization object (see list_pages for shape)'),
     }),
-    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args) => updatePage(client, args));
 
@@ -237,7 +237,7 @@ export function registerWebsiteTools(server: McpServer, client: ZolaClient): voi
       enable_search_zola: z.boolean().optional().describe('Allow Zola search to find the site'),
       confirmToken: confirmTokenParam,
     }),
-    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args, ctx) => updateWeddingSettings(client, args, ctx));
 }

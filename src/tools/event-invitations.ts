@@ -371,7 +371,7 @@ export function registerEventInvitationTools(server: McpServer, client: ZolaClie
           .describe('Guest groups to set for this event. Only the listed groups are affected; list each guest_group_id once.'),
         confirmToken: confirmTokenParam,
       }),
-      annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
       _meta: familyMeta('change'),
     },
     (args, ctx) => setEventGuests(client, args, ctx)
@@ -387,7 +387,7 @@ export function registerEventInvitationTools(server: McpServer, client: ZolaClie
         guest_group_id: z.number().optional().describe('Guest group ID — invites every guest in the group'),
         guest_id: z.number().optional().describe('Single guest ID — invites just that guest'),
       }),
-      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       _meta: familyMeta('change'),
     },
     (args) => inviteGuestToEvent(client, args)
@@ -404,7 +404,7 @@ export function registerEventInvitationTools(server: McpServer, client: ZolaClie
         guest_id: z.number().optional().describe('Single guest ID — removes for just that guest'),
         confirmToken: confirmTokenParam,
       }),
-      annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
       _meta: familyMeta('change'),
     },
     (args, ctx) => removeEventInvitation(client, args, ctx)

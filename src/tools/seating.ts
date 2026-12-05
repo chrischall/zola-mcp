@@ -148,7 +148,7 @@ export function registerSeatingTools(server: McpServer, client: ZolaClient): voi
       table_uuid: z.string().describe('Table UUID from get_seating_chart'),
       seating_chart_uuid: z.string().describe('Seating chart UUID from list_seating_charts'),
     }),
-    annotations: { destructiveHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args) => assignSeat(client, args));
 }

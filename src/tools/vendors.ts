@@ -237,7 +237,7 @@ export function registerVendorTools(server: McpServer, client: ZolaClient): void
       event_date: z.string().optional().describe('Event date, ISO 8601 (YYYY-MM-DD) or timestamp; an unparseable value is rejected'),
       reference_vendor_id: z.number().optional().describe('Reference vendor ID from search_vendors'),
     }),
-    annotations: { destructiveHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     _meta: familyMeta('change', { aliases: ['book a vendor'] }),
   }, (args) => addVendor(client, args));
 
@@ -253,14 +253,14 @@ export function registerVendorTools(server: McpServer, client: ZolaClient): void
       price_cents: z.number().optional(),
       event_date: z.string().optional().describe('ISO 8601 date (YYYY-MM-DD) or timestamp; an unparseable value is rejected'),
     }),
-    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args) => updateVendor(client, args));
 
   server.registerTool('remove_vendor', {
     description: 'Unbook a vendor',
     inputSchema: z.object({ uuid: z.string().describe('Vendor UUID from list_vendors') }),
-    annotations: { destructiveHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args) => removeVendor(client, args));
 }

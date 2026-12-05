@@ -521,4 +521,25 @@ describe('fetchRegistryCollection timeouts and cancellation', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect((err as Error).message).toContain('client cancelled');
   });
+  it('stops waiting out a retry backoff when the MCP call is cancelled', async () => {
+    const { withCallSignal } = await import('@chrischall/mcp-utils');
+    const throttled = { ok: false, status: 429, text: async () => 'blocked' } as Response;
+    const fetchImpl = vi.fn().mockResolvedValue(throttled);
+    const controller = new AbortController();
+    const started = Date.now();
+    const pending = withCallSignal(controller.signal, () =>
+      fetchRegistryCollection(stubClient({ key: 'couple-registry', public: true }), {
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+        attempts: 3,
+        backoffBaseMs: 60_000,
+      })
+    );
+    await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
+    controller.abort(new Error('client cancelled'));
+    const err = await pending.catch((e: unknown) => e);
+
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect((err as Error).message).toContain('client cancelled');
+  });
 });

@@ -1,6 +1,7 @@
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import {
+  cancellableSleep,
   WriteOutcomeUnknownError,
   readEnvVar,
   loadDotenvSafely,
@@ -460,7 +461,7 @@ export class ZolaClient {
 
     if (response.status === 429) {
       if (!isRateRetry) {
-        await new Promise<void>((r) => setTimeout(r, 2000));
+        await cancellableSleep(2000);
         return this.sendWithRetry(method, path, body, isAuthRetry, true, accept);
       }
       throw new ZolaApiError({

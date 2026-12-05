@@ -334,7 +334,7 @@ export function registerInvitationTools(server: McpServer, client: ZolaClient): 
       lead_variation_uuid: z.string().describe('Lead variation UUID (specific size/paper/color from the suite)'),
       quantity: z.number().optional().describe('Quantity to order. Default: 150.'),
     }),
-    annotations: { destructiveHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args) => createCardProject(client, args));
 
@@ -344,7 +344,7 @@ export function registerInvitationTools(server: McpServer, client: ZolaClient): 
       project_uuid: z.string().describe('Project UUID from list_card_projects'),
       customizations: z.record(z.string(), z.string()).describe('{ customization_uuid: new_variation_uuid }'),
     }),
-    annotations: { destructiveHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args) => swapCardProjectVariation(client, args));
 
@@ -359,7 +359,7 @@ export function registerInvitationTools(server: McpServer, client: ZolaClient): 
         address_font_size_override: z.number().optional().describe('Override font size for the address (pt)'),
       })).describe('Full list of guest groups to record. Omitted groups are not affected by this call.'),
     }),
-    annotations: { destructiveHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args) => setCardProjectGuests(client, args));
 
@@ -400,7 +400,7 @@ export function registerInvitationTools(server: McpServer, client: ZolaClient): 
       color: z.string().optional().describe('Hex color (no #). Default: 000000'),
       enabled: z.boolean().optional().describe('Whether to enable the QR code. Default: true.'),
     }),
-    annotations: { destructiveHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args) => setCardProjectQrcode(client, args));
 }

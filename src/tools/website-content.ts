@@ -462,7 +462,7 @@ export function registerWebsiteContentTools(server: McpServer, client: ZolaClien
       answer: z.string().describe('The FAQ answer'),
       display_order: z.number().optional().describe('Position in the FAQ list (defaults to 0)'),
     }),
-    annotations: { destructiveHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args) => addFaq(client, args));
 
@@ -474,7 +474,7 @@ export function registerWebsiteContentTools(server: McpServer, client: ZolaClien
       answer: z.string(),
       display_order: z.number(),
     }),
-    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args) => updateFaq(client, args));
 
@@ -484,7 +484,7 @@ export function registerWebsiteContentTools(server: McpServer, client: ZolaClien
       faq_entity_id: z.number().describe('FAQ entity ID from list_faqs'),
       confirmToken: confirmTokenParam,
     }),
-    annotations: { destructiveHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args, ctx) => removeFaq(client, args, ctx));
 
@@ -503,7 +503,7 @@ export function registerWebsiteContentTools(server: McpServer, client: ZolaClien
       display_order: z.number().optional(),
       hidden: z.boolean().optional(),
     }),
-    annotations: { destructiveHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args) => addHomeSection(client, args));
 
@@ -517,7 +517,7 @@ export function registerWebsiteContentTools(server: McpServer, client: ZolaClien
       display_order: z.number(),
       hidden: z.boolean(),
     }),
-    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args) => updateHomeSection(client, args));
 
@@ -527,7 +527,7 @@ export function registerWebsiteContentTools(server: McpServer, client: ZolaClien
       homepage_entity_id: z.number().describe('Home section ID from list_home_sections'),
       confirmToken: confirmTokenParam,
     }),
-    annotations: { destructiveHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args, ctx) => removeHomeSection(client, args, ctx));
 
@@ -555,7 +555,7 @@ export function registerWebsiteContentTools(server: McpServer, client: ZolaClien
       url: z.string().optional(),
       display_order: z.number().optional(),
     }),
-    annotations: { destructiveHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args) => addPoi(client, args));
 
@@ -578,7 +578,7 @@ export function registerWebsiteContentTools(server: McpServer, client: ZolaClien
       url: z.string().optional(),
       display_order: z.number().optional(),
     }),
-    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args) => updatePoi(client, args));
 
@@ -588,7 +588,7 @@ export function registerWebsiteContentTools(server: McpServer, client: ZolaClien
       poi_entity_id: z.number().describe('POI ID from list_pois'),
       confirmToken: confirmTokenParam,
     }),
-    annotations: { destructiveHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args, ctx) => removePoi(client, args, ctx));
 
@@ -621,7 +621,7 @@ export function registerWebsiteContentTools(server: McpServer, client: ZolaClien
       timezone: z.string().optional().describe('e.g. America/New_York'),
       display_order: z.number().optional(),
     }),
-    annotations: { destructiveHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args) => addTravelItem(client, args));
 
@@ -649,7 +649,7 @@ export function registerWebsiteContentTools(server: McpServer, client: ZolaClien
       timezone: z.string().optional(),
       display_order: z.number().optional(),
     }),
-    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args) => updateTravelItem(client, args));
 
@@ -659,7 +659,7 @@ export function registerWebsiteContentTools(server: McpServer, client: ZolaClien
       travel_entity_id: z.number().describe('Travel entity ID from list_travel_items'),
       confirmToken: confirmTokenParam,
     }),
-    annotations: { destructiveHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args, ctx) => removeTravelItem(client, args, ctx));
 }

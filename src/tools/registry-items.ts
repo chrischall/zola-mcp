@@ -215,7 +215,7 @@ export function registerRegistryItemTools(server: McpServer, client: ZolaClient)
       most_wanted: z.boolean().optional().describe('Mark as a most-wanted gift. Default false'),
       enable_group_gifting: z.boolean().optional().describe('Allow multiple guests to chip in. Default false'),
     }),
-    annotations: { destructiveHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args) => addRegistryItem(client, args));
 
@@ -230,7 +230,7 @@ export function registerRegistryItemTools(server: McpServer, client: ZolaClient)
       personal_note: z.string(),
       most_wanted: z.boolean(),
     }),
-    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args) => updateRegistryItem(client, args));
 
@@ -240,7 +240,7 @@ export function registerRegistryItemTools(server: McpServer, client: ZolaClient)
       collection_item_id: z.string().describe('Item ID (item_id) from get_registry'),
       confirmToken: confirmTokenParam,
     }),
-    annotations: { destructiveHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args, ctx) => removeRegistryItem(client, args, ctx));
 }

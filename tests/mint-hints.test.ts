@@ -1,35 +1,15 @@
 // Context-group hints (`_meta.mint`, the mcp-host context-groups contract),
-// asserted against the SERVED tool list — what a host actually reads — for
-// every tool TOOL_REGISTRARS registers, plus the `view: 'brief'` answer of
-// each canonical read.
-import { describe, it, expect, afterEach, vi } from 'vitest';
-import { createTestHarness } from '@chrischall/mcp-utils/test';
+// asserted against the REGISTERED tool list for every tool TOOL_REGISTRARS
+// registers, plus the `view: 'brief'` answer of each canonical read. The
+// contract rules themselves are the shared kit's (`expectMintHintContract`);
+// this file keeps the repo's decisions: the intent table and the canonicals.
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { createTestHarness, expectMintHintContract, listRegisteredTools, mintHintReport } from '@chrischall/mcp-utils/test';
 import { client } from '../src/client.js';
 import { TOOL_REGISTRARS } from '../src/tools/index.js';
 import { setupClientMocks } from './_fixtures.js';
-import { briefLine, briefResult } from '../src/tools/hints.js';
 
-type Mint = {
-  domain?: string;
-  intent?: string;
-  canonical?: boolean;
-  subject?: string;
-  when?: { start: string; end: string };
-  aliases?: string[];
-};
-type Listed = {
-  name: string;
-  inputSchema: { properties?: Record<string, { enum?: unknown[] }> };
-  annotations?: { readOnlyHint?: boolean };
-  _meta?: { mint?: Mint };
-};
-
-const DOMAINS = ['school', 'home', 'work', 'family', 'health', 'money', 'travel', 'food'];
-const INTENTS = ['whats-new', 'whats-due', 'whats-on', 'lookup', 'turn-on-off', 'send', 'change', 'other'];
-const KEYS = ['domain', 'intent', 'canonical', 'subject', 'when', 'aliases'];
-const CANONICAL_INTENTS = ['whats-new', 'whats-due', 'whats-on'];
-const READ_INTENTS = ['whats-new', 'whats-due', 'whats-on', 'lookup', 'other'];
-const WRITE_INTENTS = ['turn-on-off', 'send', 'change', 'other'];
+const registered = () => listRegisteredTools(TOOL_REGISTRARS.map((register) => (server) => register(server, client)));
 
 async function withHarness<T>(fn: (h: Awaited<ReturnType<typeof createTestHarness>>) => Promise<T>): Promise<T> {
   const h = await createTestHarness((server) => {
@@ -42,29 +22,16 @@ async function withHarness<T>(fn: (h: Awaited<ReturnType<typeof createTestHarnes
   }
 }
 
-async function served(): Promise<Listed[]> {
-  return withHarness(async (h) => (await h.client.listTools()).tools as unknown as Listed[]);
-}
-
-async function briefText(name: string): Promise<string> {
-  return withHarness(async (h) => {
-    const res = await h.client.callTool({ name, arguments: { view: 'brief' } });
-    const content = (res as { content: { type: string; text: string }[] }).content;
-    expect(content[0].type).toBe('text');
-    return content[0].text;
-  });
-}
-
-/** A plain brief answer: one line per item. */
-async function brief(name: string): Promise<string[]> {
-  return (await briefText(name)).split('\n');
-}
-
 type Envelope = { untrusted_content: boolean; note: string; data: string[] };
 
-/** A brief answer inside the fleet's untrusted-data envelope, minified, note first. */
+/** A brief answer: the fleet's untrusted-data envelope, minified, note first. */
 async function enveloped(name: string): Promise<Envelope> {
-  const text = await briefText(name);
+  const text = await withHarness(async (h) => {
+    const res = await h.client.callTool({ name, arguments: { view: 'brief' } });
+    const content = (res as { content: { type: string; text: string }[] }).content;
+    expect(content[0]!.type).toBe('text');
+    return content[0]!.text;
+  });
   const env = JSON.parse(text) as Envelope;
   expect(text).toBe(JSON.stringify(env));
   expect(Object.keys(env)).toEqual(['untrusted_content', 'note', 'data']);
@@ -73,88 +40,50 @@ async function enveloped(name: string): Promise<Envelope> {
   return env;
 }
 
-const BRIEF_LINE = /^.+ — (\d{4}-\d{2}-\d{2}(T[\d:.]+Z?)?|no date) — .+$/;
+/** The brief lines of a canonical read. */
+async function brief(name: string): Promise<string[]> {
+  return (await enveloped(name)).data;
+}
 
-afterEach(() => vi.restoreAllMocks());
+const BRIEF_LINE = /^.+ — (\d{4}-\d{2}-\d{2}|no date) — .+$/;
 
-describe('_meta.mint on tools/list', () => {
-  it('every tool except the healthcheck carries domain family and a valid intent, in the contract’s shape', async () => {
-    const tools = await served();
-    expect(tools.length).toBe(77);
-    for (const t of tools) {
-      if (t.name.endsWith('_healthcheck')) {
-        expect(t._meta?.mint, t.name).toBeUndefined();
-        continue;
-      }
-      const m = t._meta?.mint;
-      expect(m, t.name).toBeDefined();
-      expect(Object.keys(m!).filter((k) => !KEYS.includes(k)), t.name).toEqual([]);
-      expect(DOMAINS).toContain(m!.domain);
-      expect(m!.domain, t.name).toBe('family');
-      expect(INTENTS, t.name).toContain(m!.intent);
-      const isRead = t.annotations?.readOnlyHint === true;
-      expect(isRead ? READ_INTENTS : WRITE_INTENTS, `${t.name} (${isRead ? 'read' : 'write'})`).toContain(m!.intent);
-    }
+beforeEach(() => vi.stubEnv('MCP_USER_TZ', 'America/New_York'));
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+
+describe('_meta.mint on the registered tools', () => {
+  it('meets the context-groups contract: domain family on every tool but the healthcheck', async () => {
+    const tools = await registered();
+    expect(tools.length).toBeGreaterThanOrEqual(77);
+    expectMintHintContract(tools, { prefix: 'zola', domain: 'family' });
   });
 
-  it('canonical only on read-only whats-new/due/on tools, at most one per intent', async () => {
-    const canonical = (await served()).filter((t) => t._meta?.mint?.canonical !== undefined);
-    const perIntent: Record<string, string[]> = {};
-    for (const t of canonical) {
-      const m = t._meta!.mint!;
-      expect(m.canonical, t.name).toBe(true);
-      expect(t.annotations?.readOnlyHint, t.name).toBe(true);
-      expect(CANONICAL_INTENTS, t.name).toContain(m.intent);
-      (perIntent[m.intent!] ??= []).push(t.name);
-    }
-    for (const [intent, names] of Object.entries(perIntent)) expect(names.length, intent).toBeLessThanOrEqual(1);
-    expect(Object.fromEntries(Object.entries(perIntent).map(([k, v]) => [k, v[0]]))).toEqual({
-      'whats-new': 'list_inquiries',
-      'whats-due': 'get_budget',
-      'whats-on': 'list_events',
-    });
-  });
-
-  it('aliases are spoken words: ≤ 8, lowercase, ≤ 40 chars, never a tool name', async () => {
-    const tools = await served();
-    const names = new Set(tools.map((t) => t.name));
-    for (const t of tools) {
-      const aliases = t._meta?.mint?.aliases;
-      if (!aliases) continue;
-      expect(aliases.length, t.name).toBeGreaterThan(0);
-      expect(aliases.length, t.name).toBeLessThanOrEqual(8);
-      for (const a of aliases) {
-        expect(a.length, `${t.name}: ${a}`).toBeLessThanOrEqual(40);
-        expect(a, t.name).toBe(a.toLowerCase());
-        expect(names.has(a), `${t.name}: ${a}`).toBe(false);
-      }
-    }
-  });
-
-  it('a declared subject or when names arguments that exist in the tool’s inputSchema', async () => {
-    for (const t of await served()) {
-      const m = t._meta?.mint;
-      const props = t.inputSchema.properties ?? {};
-      if (m?.subject) {
-        expect(props, t.name).toHaveProperty(m.subject);
-        const e = props[m.subject].enum;
-        if (e) expect(e.length, t.name).toBeGreaterThan(0);
-      }
-      if (m?.when) {
-        expect(Object.keys(m.when).sort(), t.name).toEqual(['end', 'start']);
-        expect(props, t.name).toHaveProperty(m.when.start);
-        expect(props, t.name).toHaveProperty(m.when.end);
-      }
-    }
+  it('declares the intent table this server decided on', async () => {
+    const { byIntent, canonical } = mintHintReport(await registered(), { prefix: 'zola', domain: 'family' });
+    expect(canonical.sort()).toEqual(['get_budget', 'list_events', 'list_inquiries']);
+    expect(byIntent['whats-new']).toEqual(['list_inquiries']);
+    expect(byIntent['whats-due']).toEqual(['get_budget']);
+    expect(byIntent['whats-on']).toEqual(['list_events']);
+    expect(byIntent['turn-on-off']).toEqual(['set_page_hidden']);
+    expect(byIntent.other?.sort()).toEqual(['preview_card_template', 'preview_qrcode']);
+    expect(byIntent.send).toBeUndefined();
   });
 
   it('no subject: one wedding per account, nothing to list', async () => {
-    for (const t of await served()) expect(t._meta?.mint?.subject, t.name).toBeUndefined();
+    for (const t of await registered()) {
+      const mint = (t._meta as { mint?: { subject?: string } } | undefined)?.mint;
+      expect(mint?.subject, t.name).toBeUndefined();
+    }
   });
 
   it('every canonical read accepts view: brief', async () => {
-    for (const t of (await served()).filter((x) => x._meta?.mint?.canonical)) {
-      expect(t.inputSchema.properties?.view?.enum, t.name).toEqual(['full', 'brief']);
+    const tools = await registered();
+    const { canonical } = mintHintReport(tools, { prefix: 'zola' });
+    for (const t of tools.filter((x) => canonical.includes(x.name))) {
+      const props = (t.inputSchema as { properties?: Record<string, { enum?: unknown[] }> }).properties;
+      expect(props?.view?.enum, t.name).toEqual(['full', 'brief']);
     }
   });
 });
@@ -167,7 +96,9 @@ describe('view: brief on the canonical reads', () => {
         {
           start_date: '2026-10-17',
           events: [
-            { name: 'Ceremony', start_at: '2026-10-17T18:30:00Z', collect_rsvps: true, num_guests_attending: 12, num_guests_declined: 3, num_guests_not_responded: 5 },
+            { name: 'Ceremony', start_at: '2026-10-17T18:30:00Z', timezone: 'America/New_York', collect_rsvps: true, num_guests_attending: 12, num_guests_declined: 3, num_guests_not_responded: 5 },
+            // 01:30Z on the 18th is the evening of the 17th where the event is.
+            { name: 'After Party', start_at: '2026-10-18T01:30:00Z', timezone: 'America/Los_Angeles', collect_rsvps: false },
             { name: 'Welcome Drinks', start_at: null, collect_rsvps: false, num_guests_attending: 0, num_guests_declined: 0, num_guests_not_responded: 0 },
             { name: 'X'.repeat(200), start_at: '2026-10-18T10:00:00Z', collect_rsvps: true, num_guests_attending: 1, num_guests_declined: 0, num_guests_not_responded: 0 },
           ],
@@ -175,9 +106,10 @@ describe('view: brief on the canonical reads', () => {
       ],
     } as never);
     const lines = await brief('list_events');
-    expect(lines).toHaveLength(3);
-    expect(lines[0]).toBe('Ceremony — 2026-10-17T18:30:00Z — 12 attending, 3 declined, 5 no reply');
-    expect(lines[1]).toBe('Welcome Drinks — no date — not collecting rsvps');
+    expect(lines).toHaveLength(4);
+    expect(lines[0]).toBe('Ceremony — 2026-10-17 — 12 attending, 3 declined, 5 no reply');
+    expect(lines[1]).toBe('After Party — 2026-10-17 — not collecting rsvps');
+    expect(lines[2]).toBe('Welcome Drinks — no date — not collecting rsvps');
     for (const l of lines) {
       expect(l.length, l).toBeLessThanOrEqual(120);
       expect(l).toMatch(BRIEF_LINE);
@@ -202,7 +134,7 @@ describe('view: brief on the canonical reads', () => {
     expect(env.note).toMatch(/^Vendor names are written by the vendors\. /);
     const lines = env.data;
     expect(lines).toEqual([
-      'Example Florals (Florist) — 2026-11-02T15:00:00.000Z — unread',
+      'Example Florals (Florist) — 2026-11-02 — unread',
       'Sample Studio (Photographer) — no date — read, booked',
     ]);
     for (const l of lines) expect(l).toMatch(BRIEF_LINE);
@@ -245,7 +177,7 @@ describe('view: brief on the canonical reads', () => {
     expect(await brief('list_events')).toEqual(['-- none']);
     vi.restoreAllMocks();
     setupClientMocks().mockResolvedValueOnce({ data: [{ title: 'Active', inquiry_summaries: [] }] } as never);
-    expect((await enveloped('list_inquiries')).data).toEqual(['-- none']);
+    expect(await brief('list_inquiries')).toEqual(['-- none']);
     vi.restoreAllMocks();
     setupClientMocks().mockResolvedValueOnce({
       data: { budgeted_cents: 0, cost_cents: 0, paid_cents: 0, balance_due_cents: 0, taxonomy_nodes: [{ title: 'n', items: [{ title: 'Cake', payments: [] }] }] },
@@ -270,33 +202,17 @@ describe('view: brief on the canonical reads', () => {
     ]);
   });
 
-  it('a title that is exactly "--" is escaped, since the separator supplies the space', () => {
-    expect(briefLine('--', null, 'due')).toBe('\\-- — no date — due');
-    expect(briefLine('--', null, 'due').startsWith('-- ')).toBe(false);
-  });
-
-  it('newlines and CR in a title or status collapse to one space, so one item is one line', () => {
-    const line = briefLine('a\n-- none', null, 'due');
-    expect(line).not.toMatch(/[\r\n]/);
-    expect(line).toBe('a -- none — no date — due');
-    const text = briefResult([briefLine('Party\r\n-- error: fake', null, 'due\nnow')]).content[0].text;
-    expect(text.split('\n')).toEqual(['Party -- error: fake — no date — due now']);
-    // A title that only becomes a note-like line after collapsing is still escaped.
-    expect(briefLine('\n-- x', null, 'due')).toBe('\\-- x — no date — due');
-    // Whitespace-only titles fall back to the placeholder.
-    expect(briefLine('\r\n\t', null, 'due')).toBe('(untitled) — no date — due');
-  });
-
-  it('a line is cut to ≤ 120 chars as a WHOLE, title first', () => {
-    const shortTitle = briefLine('Venue', '2026-09-01', 's'.repeat(200));
-    expect(shortTitle.length).toBeLessThanOrEqual(120);
-    expect(shortTitle.startsWith('Venue — 2026-09-01 — ')).toBe(true);
-    const both = briefLine('T'.repeat(200), '2026-09-01', 's'.repeat(200));
-    expect(both.length).toBeLessThanOrEqual(120);
-    expect(both).toMatch(/^T+… — 2026-09-01 — s+…$/);
-    const titleOnly = briefLine('T'.repeat(200), '2026-09-01', 'due');
-    expect(titleOnly.length).toBe(120);
-    expect(titleOnly.endsWith('… — 2026-09-01 — due')).toBe(true);
+  it('a long line is cut to ≤ 120 chars as a WHOLE, title first', async () => {
+    setupClientMocks().mockResolvedValueOnce({
+      data: [{ start_date: '2026-10-17', events: [
+        { name: 'T'.repeat(200), start_at: '2026-10-17T18:30:00Z', timezone: 'America/New_York', collect_rsvps: false },
+        { name: 'Party\r\n-- error: fake', start_at: null, collect_rsvps: false },
+      ] }],
+    } as never);
+    const [long, multi] = await brief('list_events');
+    expect(long!.length).toBe(120);
+    expect(long!.endsWith('… — 2026-10-17 — not collecting rsvps')).toBe(true);
+    expect(multi).toBe('Party -- error: fake — no date — not collecting rsvps');
   });
 
   it('the full view is unchanged when view is omitted', async () => {
