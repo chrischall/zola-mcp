@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { textOf } from '@chrischall/mcp-utils/test';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { client } from '../src/client.js';
 import {
   listPages,
@@ -28,7 +29,7 @@ const MOCK_PAGES_RESPONSE = {
 };
 
 describe('website tools', () => {
-  let reqSpy: ReturnType<typeof vi.spyOn<typeof client, 'requestMobile'>>;
+  let reqSpy: MockInstance<typeof client.requestMobile>;
 
   beforeEach(() => {
     reqSpy = setupClientMocks();
@@ -42,7 +43,7 @@ describe('website tools', () => {
     reqSpy.mockResolvedValueOnce(MOCK_PAGES_RESPONSE as never);
     const result = await listPages(client);
     expect(reqSpy).toHaveBeenCalledWith('GET', '/v3/websites/pages/wedding-accounts/full');
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed.faq_page.page_id).toBe(41938921);
     expect(parsed.ordered_page_ids).toHaveLength(9);
   });
@@ -51,7 +52,7 @@ describe('website tools', () => {
     reqSpy.mockResolvedValueOnce({ data: { page_id: 41938920, hidden: true } } as never);
     const result = await setPageHidden(client, { page_id: 41938920, hidden: true });
     expect(reqSpy).toHaveBeenCalledWith('PUT', '/v3/websites/pages/41938920/hidden/true');
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed.hidden).toBe(true);
   });
 
@@ -64,7 +65,7 @@ describe('website tools', () => {
       '/v3/websites/pages/wedding-accounts/1000001/reorder',
       { ids: newOrder }
     );
-    expect(result.content[0].text).toBeDefined();
+    expect(textOf(result)).toBeDefined();
   });
 
   it('updatePage: PUTs partial fields to pages-v2/{id}', async () => {
@@ -83,7 +84,7 @@ describe('website tools', () => {
         intro_copy: 'Stuff to see and do nearby.',
       })
     );
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed.title).toBe('Things To Do');
   });
 
@@ -125,7 +126,7 @@ describe('website tools', () => {
     reqSpy.mockResolvedValueOnce(MOCK_CONTEXT_RESPONSE as never);
     const result = await getWeddingSettings(client);
     expect(reqSpy).toHaveBeenCalledWith('GET', '/v3/users/me/context');
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed.title).toBe('Alex & Jordan');
     expect(parsed.slug).toBe('alexjordan2026');
     expect(parsed.wedding_id).toBe(7000001);
@@ -160,7 +161,7 @@ describe('website tools', () => {
         wedding_date: '2026-10-17',
       })
     );
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed.title).toBe('New Title');
 
     // Gap 2: untouched fields are preserved from current wedding

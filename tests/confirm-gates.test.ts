@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestHarness, parseToolResult, type TestHarness } from '@chrischall/mcp-utils/test';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
+import { confirmPreview, createTestHarness, parseToolResult, type TestHarness } from '@chrischall/mcp-utils/test';
 import { client } from '../src/client.js';
 import { registerGuestTools } from '../src/tools/guests.js';
 import { registerEventTools } from '../src/tools/events.js';
@@ -9,7 +9,7 @@ import { registerWebsiteContentTools, _resetPageIdCache } from '../src/tools/web
 import { registerRegistryItemTools } from '../src/tools/registry-items.js';
 import { fetchRegistryCollection } from '../src/registry-collection.js';
 import { setupClientMocks } from './_fixtures.js';
-import { restoreConfirmEnv, snapshotConfirmEnv, type PhaseOne } from './_confirm-helpers.js';
+import { isolateConfirmEnv } from './_confirm-helpers.js';
 
 // remove_registry_item names the item it is about to delete, which means
 // reading the collection (a www.zola.com page scrape). Stub that read here;
@@ -162,7 +162,7 @@ interface Live {
 }
 
 /** Route every mobile-api call by method+path; record what would change upstream. */
-function wire(reqSpy: ReturnType<typeof vi.spyOn<typeof client, 'requestMobile'>>, live: Live) {
+function wire(reqSpy: MockInstance<typeof client.requestMobile>, live: Live) {
   const writes: Array<[string, string, unknown]> = [];
   reqSpy.mockImplementation((async (method: string, path: string, body?: unknown) => {
     const isRead = method === 'GET' || (method === 'POST' && path.includes('/guestlists/directory/'));
@@ -284,14 +284,14 @@ const GATED: Array<{
 ];
 
 describe('confirm-token gates on irreversible Zola writes', () => {
-  let reqSpy: ReturnType<typeof vi.spyOn<typeof client, 'requestMobile'>>;
+  let reqSpy: MockInstance<typeof client.requestMobile>;
   let writes: Array<[string, string, unknown]>;
   let live: Live;
-  let savedEnv: Record<string, string | undefined>;
   let h: TestHarness;
 
+  isolateConfirmEnv();
+
   beforeEach(async () => {
-    savedEnv = snapshotConfirmEnv();
     _resetPageIdCache();
     live = { faqQuestion: 'Is there parking?' };
     reqSpy = setupClientMocks();
@@ -310,16 +310,11 @@ describe('confirm-token gates on irreversible Zola writes', () => {
   afterEach(async () => {
     await h.close();
     vi.restoreAllMocks();
-    restoreConfirmEnv(savedEnv);
   });
 
   describe.each(GATED)('$tool', ({ tool, args, method, path, names }) => {
     it('phase 1 previews the target by name and writes nothing; phase 2 writes exactly once', async () => {
-      const first = await h.callTool(tool, args);
-      expect(first.isError).toBeFalsy();
-      const parsed = parseToolResult<PhaseOne>(first);
-      expect(parsed.status).toBe('confirmation-required');
-      expect(parsed.confirmToken).toEqual(expect.any(String));
+      const parsed = await confirmPreview(h, tool, args);
       const previewText = JSON.stringify(parsed.preview);
       for (const name of names) expect(previewText).toContain(name);
       expect(writes).toHaveLength(0);
@@ -348,7 +343,7 @@ describe('confirm-token gates on irreversible Zola writes', () => {
   });
 
   it('a token is single-use: replaying it is refused and nothing is written again', async () => {
-    const first = parseToolResult<PhaseOne>(await h.callTool('remove_guest', { guest_group_id: 3000001 }));
+    const first = await confirmPreview(h, 'remove_guest', { guest_group_id: 3000001 });
     await h.callTool('remove_guest', { guest_group_id: 3000001, confirmToken: first.confirmToken });
     const replay = await h.callTool('remove_guest', { guest_group_id: 3000001, confirmToken: first.confirmToken });
     expect(replay.isError).toBe(true);
@@ -357,9 +352,7 @@ describe('confirm-token gates on irreversible Zola writes', () => {
   });
 
   it('a token binds the exact change: different arguments are refused as DRAFT_CHANGED', async () => {
-    const first = parseToolResult<PhaseOne>(
-      await h.callTool('update_event', { event_id: RECEPTION, name: 'Dinner & Dancing' })
-    );
+    const first = await confirmPreview(h, 'update_event', { event_id: RECEPTION, name: 'Dinner & Dancing' });
     const swapped = await h.callTool('update_event', {
       event_id: RECEPTION,
       name: 'Something else entirely',
@@ -373,9 +366,7 @@ describe('confirm-token gates on irreversible Zola writes', () => {
   it('a token binds the tool arguments, not only the request: same body, different arguments is refused', async () => {
     // guest_count: 100 is the current value, so both calls send an identical
     // PUT body — only the arguments differ, and the token still refuses them.
-    const first = parseToolResult<PhaseOne>(
-      await h.callTool('update_wedding_settings', { slug: 'new-slug' })
-    );
+    const first = await confirmPreview(h, 'update_wedding_settings', { slug: 'new-slug' });
     const widened = await h.callTool('update_wedding_settings', {
       slug: 'new-slug',
       guest_count: 100,
@@ -386,7 +377,7 @@ describe('confirm-token gates on irreversible Zola writes', () => {
   });
 
   it('a token binds the target as previewed: an FAQ edited between phases is refused as DRAFT_CHANGED', async () => {
-    const first = parseToolResult<PhaseOne>(await h.callTool('remove_faq', { faq_entity_id: 6522901 }));
+    const first = await confirmPreview(h, 'remove_faq', { faq_entity_id: 6522901 });
     live.faqQuestion = 'Is there parking? (Updated: yes, use the north lot)';
     const stale = await h.callTool('remove_faq', { faq_entity_id: 6522901, confirmToken: first.confirmToken });
     expect(stale.isError).toBe(true);
@@ -406,7 +397,7 @@ describe('confirm-token gates on irreversible Zola writes', () => {
   it('remove_registry_item previews an id it cannot name (another collection) instead of blocking, and writes nothing', async () => {
     // The collection read only sees the public default collection; an item in
     // another collection is still legally deletable, so it is previewed by id.
-    const result = parseToolResult<PhaseOne>(await h.callTool('remove_registry_item', { collection_item_id: 'no-such-item' }));
+    const result = await confirmPreview(h, 'remove_registry_item', { collection_item_id: 'no-such-item' });
     expect(result.status).toBe('confirmation-required');
     expect(JSON.stringify(result.preview)).toContain('no-such-item');
     expect(JSON.stringify(result.preview)).toMatch(/not in the default collection/i);
@@ -430,16 +421,16 @@ describe('confirm-token gates on irreversible Zola writes', () => {
   });
 
   it('update_wedding_settings warns when the slug changes, and not otherwise', async () => {
-    const slug = parseToolResult<PhaseOne>(await h.callTool('update_wedding_settings', { slug: 'new-slug' }));
+    const slug = await confirmPreview(h, 'update_wedding_settings', { slug: 'new-slug' });
     expect(JSON.stringify(slug.preview)).toMatch(/QR/);
-    const title = parseToolResult<PhaseOne>(await h.callTool('update_wedding_settings', { title: 'A & J' }));
+    const title = await confirmPreview(h, 'update_wedding_settings', { title: 'A & J' });
     expect(JSON.stringify(title.preview)).not.toMatch(/QR/);
     expect(JSON.stringify(title.preview)).toContain('A & J');
   });
 
   it('previews of guest-directory writes do not echo guest addresses, emails or phones', async () => {
     for (const { tool, args } of GATED.filter((g) => g.path.includes('/guestlists/'))) {
-      const parsed = parseToolResult<PhaseOne>(await h.callTool(tool, args));
+      const parsed = await confirmPreview(h, tool, args);
       const text = JSON.stringify(parsed.preview);
       expect(text).not.toContain('1 Example Street');
       expect(text).not.toContain('pat@example.com');

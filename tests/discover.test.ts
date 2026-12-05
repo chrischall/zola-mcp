@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { textOf } from '@chrischall/mcp-utils/test';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { client } from '../src/client.js';
 import { getWeddingDashboard, searchStorefronts, getStorefront, listFavorites } from '../src/tools/discover.js';
 import { setupClientMocks } from './_fixtures.js';
@@ -72,7 +73,7 @@ const MOCK_FAVORITES = {
 };
 
 describe('discover tools', () => {
-  let reqSpy: ReturnType<typeof vi.spyOn<typeof client, 'requestMobile'>>;
+  let reqSpy: MockInstance<typeof client.requestMobile>;
 
   beforeEach(() => {
     reqSpy = setupClientMocks();
@@ -88,7 +89,7 @@ describe('discover tools', () => {
     const result = await getWeddingDashboard(client);
 
     expect(reqSpy).toHaveBeenCalledWith('GET', '/v4/your-wedding');
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed.groups).toHaveLength(2);
     expect(parsed.groups[0].type).toBe('INVITATIONS');
   });
@@ -105,7 +106,7 @@ describe('discover tools', () => {
       limit: 24,
       offset: 0,
     }));
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed.storefronts).toHaveLength(1);
     expect(parsed.storefronts[0].vendor_name).toBe('AAM Entertainment Group');
   });
@@ -116,7 +117,7 @@ describe('discover tools', () => {
     const result = await getStorefront(client, { uuid: 'storefront-uuid-1' });
 
     expect(reqSpy).toHaveBeenCalledWith('GET', '/v3/storefronts/storefront-uuid-1');
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed.vendor_name).toBe('AAM Entertainment Group');
   });
 
@@ -126,7 +127,7 @@ describe('discover tools', () => {
     const result = await listFavorites(client);
 
     expect(reqSpy).toHaveBeenCalledWith('GET', '/v3/favorites/');
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed.vendor_cards).toHaveLength(1);
   });
 });

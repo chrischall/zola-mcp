@@ -1,10 +1,4 @@
-import { defineConfig } from 'vitest/config';
+import { defineFleetConfig } from '@chrischall/mcp-utils/test/vitest';
 
-export default defineConfig({
-  test: {
-    exclude: ['**/node_modules/**', '**/.claude/**'],
-    coverage: {
-      provider: 'v8',
-    },
-  },
-});
+// v8 coverage for `npm run test:coverage`; no threshold is enforced here.
+export default defineFleetConfig({ test: { coverage: { provider: 'v8' } } });

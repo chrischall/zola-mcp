@@ -1,3 +1,4 @@
+import { textOf } from '@chrischall/mcp-utils/test';
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { join, dirname } from 'path';
@@ -330,7 +331,7 @@ describe('reconcile reads the whole registry, never a page', () => {
       .mockResolvedValue({ ok: true, status: 200, text: async () => PAGE_HTML } as Response);
     try {
       const result = await reconcileRegistry(stubbedClient());
-      return JSON.parse(result.content[0].text as string);
+      return JSON.parse(textOf(result) as string);
     } finally {
       fetchSpy.mockRestore();
     }

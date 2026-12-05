@@ -2,7 +2,8 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { ZolaClient } from '../client.js';
 import { MobileEnvelope, ToolResult, jsonResult } from '../types.js';
-import { BRIEF_VIEW_NOTE, briefLine, briefResult, familyMeta, isoFromMillis } from './hints.js';
+import { briefLine, briefResult, briefViewParam, isBriefView } from '@chrischall/mcp-utils';
+import { familyMeta } from './hints.js';
 
 interface BudgetPayment {
   uuid: string;
@@ -58,29 +59,32 @@ function dollars(cents: number): string {
  * due date — paid|due` — because a payment, not a budget line, is what falls
  * due. Items with no payments scheduled have nothing due and are left out.
  *
- * Trust assumption: these lines go out as plain text, with no untrusted-data
- * envelope, because the couple writes every budget item title. Items carry
- * account_vendor_uuid, so if Zola ever fills a title from a vendor's
- * storefront name, these lines need untrustedBriefResult like list_inquiries.
+ * The due date is read as a UTC calendar date: Zola stores a due DAY, and
+ * re-reading that instant in a US zone would show the day before.
  */
+/** An epoch-milliseconds instant's UTC calendar day, or null when absent/invalid. */
+function utcDay(ms: number | null | undefined): string | null {
+  return typeof ms === 'number' && Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 10) : null;
+}
+
 export function budgetBriefLines(budget: Budget): string[] {
   return budget.taxonomy_nodes.flatMap((node) =>
     node.items.flatMap((item) =>
       (item.payments ?? []).map((p) =>
-        briefLine(
-          `${item.title} ${String(p.payment_type ?? 'payment').toLowerCase()} ${dollars(p.amount_cents ?? 0)}`,
-          isoFromMillis(p.due_at, true),
-          p.paid_at != null ? 'paid' : 'due',
-        ),
+        briefLine({
+          title: `${item.title} ${String(p.payment_type ?? 'payment').toLowerCase()} ${dollars(p.amount_cents ?? 0)}`,
+          date: utcDay(p.due_at),
+          status: p.paid_at != null ? 'paid' : 'due',
+        }),
       ),
     ),
   );
 }
 
-export async function getBudget(client: ZolaClient, args: { view?: 'full' | 'brief' } = {}): Promise<ToolResult> {
+export async function getBudget(client: ZolaClient, args: { view?: string } = {}): Promise<ToolResult> {
   const response = await client.requestMobile<MobileEnvelope<Budget>>('GET', '/v3/budgets');
   const budget = response.data;
-  if (args.view === 'brief') return briefResult(budgetBriefLines(budget));
+  if (isBriefView(args.view)) return briefResult(budgetBriefLines(budget));
   const items = budget.taxonomy_nodes.flatMap((node) =>
     node.items.map((item) => ({
       uuid: item.uuid,
@@ -135,7 +139,7 @@ export function registerBudgetTools(server: McpServer, client: ZolaClient): void
   server.registerTool('get_budget', {
     description: 'Get the wedding budget summary including total budgeted, actual cost, paid, and all budget items',
     inputSchema: z.object({
-      view: z.enum(['full', 'brief']).optional().describe(`${BRIEF_VIEW_NOTE} One line per scheduled vendor payment; the date is when it is due, status is paid or due.`),
+      view: briefViewParam(['full'], 'One line per scheduled vendor payment; the date is when it is due, status is paid or due.'),
     }),
     annotations: { readOnlyHint: true, openWorldHint: true },
     _meta: familyMeta('whats-due', { canonical: true, aliases: ['wedding budget', 'payments', 'deposit', 'vendor payments', 'balance due', 'what do we owe'] }),
@@ -148,7 +152,7 @@ export function registerBudgetTools(server: McpServer, client: ZolaClient): void
       actual_cost_cents: z.number().optional().describe('Actual cost in cents'),
       note: z.string().optional().describe('Note for the budget item'),
     }),
-    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args) => updateBudgetItem(client, args));
 }

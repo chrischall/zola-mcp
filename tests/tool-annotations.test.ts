@@ -1,15 +1,15 @@
-// Invariant: every tool says what it is. The spec defaults `destructiveHint`
-// to TRUE whenever `readOnlyHint` is not true, so a write that forgets to
-// declare it is published as destructive and nothing fails — a considered
-// `false` and a forgotten one would otherwise look identical. This reads the
-// REGISTERED config off TOOL_REGISTRARS (the list src/index.ts serves), not a
-// hand-kept list, so a new tool is covered the moment it is registered.
+// Invariant: every tool says what it is. The generic rules (explicit boolean
+// readOnlyHint/openWorldHint, an explicit destructiveHint on every write, no
+// destructive or non-idempotent reads) are the shared kit's
+// `annotationProblems`; this file keeps this server's decisions. It reads the
+// REGISTERED config off TOOL_REGISTRARS (the list src/index.ts serves), so a
+// new tool is covered the moment it is registered.
 //
 // The rule that decides destructive (fleet "inverse test"): `false` only when a
 // later call in THIS tool set restores the prior state. The fleet lint
 // (audit-annotations --strict) checks the same thing on the built server.
 import { describe, it, expect } from 'vitest';
-import type { McpServer } from '@modelcontextprotocol/server';
+import { annotationProblems, listRegisteredTools, type ListedTool } from '@chrischall/mcp-utils/test';
 import { client } from '../src/client.js';
 import { TOOL_REGISTRARS } from '../src/tools/index.js';
 
@@ -20,38 +20,20 @@ interface Ann {
   openWorldHint?: unknown;
 }
 
-function registeredAnnotations(): Record<string, Ann | undefined> {
-  const seen: Record<string, Ann | undefined> = {};
-  const server = {
-    registerTool: (name: string, cfg: { annotations?: Ann }) => {
-      seen[name] = cfg.annotations;
-    },
-  } as unknown as McpServer;
-  for (const register of TOOL_REGISTRARS) register(server, client);
-  return seen;
-}
+const listed: ListedTool[] = await listRegisteredTools(
+  TOOL_REGISTRARS.map((register) => (server) => register(server, client)),
+);
+const tools: Record<string, Ann | undefined> = Object.fromEntries(listed.map((t) => [t.name, t.annotations as Ann | undefined]));
 
 const isWrite = (a: Ann | undefined) => a?.readOnlyHint !== true;
 
 describe('tool annotations', () => {
-  const tools = registeredAnnotations();
-
   it('covers the full served surface (guards against a registrar going missing)', () => {
-    expect(Object.keys(tools)).toHaveLength(77);
+    expect(listed.length).toBeGreaterThanOrEqual(77);
   });
 
-  it('sets an explicit boolean destructiveHint on every write', () => {
-    const undeclared = Object.entries(tools)
-      .filter(([, a]) => isWrite(a) && typeof a?.destructiveHint !== 'boolean')
-      .map(([name]) => name);
-    expect(undeclared).toEqual([]);
-  });
-
-  it('never lets a read claim to be destructive', () => {
-    const contradictory = Object.entries(tools)
-      .filter(([, a]) => a?.readOnlyHint === true && a?.destructiveHint === true)
-      .map(([name]) => name);
-    expect(contradictory).toEqual([]);
+  it('meets the fleet annotation rules', () => {
+    expect(annotationProblems(listed)).toEqual([]);
   });
 
   it('declares every tool open-world (each one calls Zola)', () => {

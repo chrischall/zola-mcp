@@ -70,24 +70,30 @@ interface GiftTracker {
 import { MobileEnvelope, ToolResult, jsonResult } from '../types.js';
 import { fetchRegistryCollection } from '../registry-collection.js';
 import { CONFIRM_NOTE, confirmTokenParam, confirmWrite, diffFields, type GatedResult, type ServerContext } from './_confirm.js';
-import { BRIEF_VIEW_NOTE, briefLine, briefResult, familyMeta } from './hints.js';
+import { briefDate, briefLine, briefResult, briefViewParam, isBriefView, isValidTimeZone } from '@chrischall/mcp-utils';
+import { familyMeta } from './hints.js';
 
-/** One brief line per event: `name — start — RSVP counts`. */
+/**
+ * One brief line per event: `name — start date — RSVP counts`. The date is
+ * the start's calendar day in the event's own zone (Zola stores one per
+ * event), falling back to the user's zone when it is missing or unknown.
+ */
 export function eventBriefLine(e: Partial<WeddingEvent>): string {
   const status = e.collect_rsvps
     ? `${e.num_guests_attending ?? 0} attending, ${e.num_guests_declined ?? 0} declined, ${e.num_guests_not_responded ?? 0} no reply`
     : 'not collecting rsvps';
-  return briefLine(e.name ?? '', e.start_at, status);
+  const timeZone = typeof e.timezone === 'string' && isValidTimeZone(e.timezone) ? e.timezone : undefined;
+  return briefLine({ title: e.name, date: briefDate(e.start_at, timeZone ? { timeZone } : {}), status });
 }
 
-export async function listEvents(client: ZolaClient, args: { view?: 'full' | 'brief' } = {}): Promise<ToolResult> {
+export async function listEvents(client: ZolaClient, args: { view?: string } = {}): Promise<ToolResult> {
   const { weddingAccountId } = await client.getContext();
   const response = await client.requestMobile<MobileEnvelope<EventGroup[]>>(
     'GET',
     `/v3/websites/events/wedding-accounts/${weddingAccountId}/groups`
   );
   const events = response.data.flatMap((group) => group.events);
-  if (args.view === 'brief') return briefResult(events.map(eventBriefLine));
+  if (isBriefView(args.view)) return briefResult(events.map(eventBriefLine));
   return jsonResult(events);
 }
 
@@ -292,7 +298,7 @@ export function registerEventTools(server: McpServer, client: ZolaClient): void 
   server.registerTool('list_events', {
     description: 'List all wedding events (ceremony, reception, rehearsal dinner, etc.) with RSVP counts',
     inputSchema: z.object({
-      view: z.enum(['full', 'brief']).optional().describe(`${BRIEF_VIEW_NOTE} Status is the RSVP counts.`),
+      view: briefViewParam(['full'], "The date is the start, in the event's zone; status is the RSVP counts."),
     }),
     annotations: { readOnlyHint: true, openWorldHint: true },
     _meta: familyMeta('whats-on', { canonical: true, aliases: ['wedding', 'wedding events', 'ceremony', 'reception', 'rehearsal dinner', 'wedding schedule'] }),
@@ -341,7 +347,7 @@ export function registerEventTools(server: McpServer, client: ZolaClient): void 
       collect_rsvps: z.boolean().optional().describe('Whether to collect RSVPs for this event'),
       confirmToken: confirmTokenParam,
     }),
-    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args, ctx) => updateEvent(client, args, ctx));
 }

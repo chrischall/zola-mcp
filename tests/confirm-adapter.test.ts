@@ -2,9 +2,9 @@
 // (fleet-audit #1364). These pin what the kit adds over the old private copy:
 // the preview the user was shown is bound into the token, and a withheld body
 // is still bound even though it is not echoed.
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { confirmWrite } from '../src/tools/_confirm.js';
-import { NO_ELICIT_CTX, snapshotConfirmEnv, restoreConfirmEnv } from './_confirm-helpers.js';
+import { NO_ELICIT_CTX, isolateConfirmEnv } from './_confirm-helpers.js';
 
 function parse(result: unknown): Record<string, any> {
   return JSON.parse((result as { content: Array<{ text: string }> }).content[0].text);
@@ -21,11 +21,7 @@ const base = {
 };
 
 describe('confirmWrite adapter', () => {
-  let saved: Record<string, string | undefined>;
-  beforeEach(() => {
-    saved = snapshotConfirmEnv();
-  });
-  afterEach(() => restoreConfirmEnv(saved));
+  isolateConfirmEnv();
 
   it('refuses a token when the preview shown in phase 1 has changed', async () => {
     const one = parse(await confirmWrite(NO_ELICIT_CTX, { ...base, about: { answer: 'north lot' }, confirmToken: undefined }));

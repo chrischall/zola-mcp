@@ -1,3 +1,4 @@
+import { textOf } from '@chrischall/mcp-utils/test';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
@@ -52,7 +53,7 @@ describe('reconcile refuses a partial registry', () => {
   it('proceeds when the whole collection was read', async () => {
     vi.mocked(fetchRegistryCollection).mockResolvedValue(collection(75, 75));
     const result = await reconcileRegistry(client);
-    const report = JSON.parse(result.content[0].text as string);
+    const report = JSON.parse(textOf(result) as string);
     expect(report.totals.registry_items).toBe(75);
   });
 

@@ -5,7 +5,7 @@ MCP server for Zola wedding planning — vendors, budget, guests, seating, event
 ## Commands
 
 ```bash
-npm run build        # tsc + esbuild bundle → dist/index.js + dist/bundle.js
+npm run build        # tsc + mcp-utils-bundle → dist/index.js + dist/bundle.js
 npm test             # vitest run
 npm run test:watch   # vitest in watch mode
 npm run dev          # node --env-file=.env dist/index.js (build first)
@@ -22,7 +22,7 @@ src/
   types.ts                Shared types
   version.ts              SERVER_NAME + VERSION (release-please bumps it; never import package.json)
   tools/
-    index.ts              TOOL_REGISTRARS — the one list of tool modules (manifest-sync test reads it)
+    index.ts              TOOL_REGISTRARS — the one list of tool modules (packaging test reads it)
     vendors.ts            list/search/add/update/remove booked vendors
     budget.ts             get budget, update budget items
     guests.ts             list/add/update/remove guest groups, update address
@@ -40,7 +40,7 @@ src/
 
 All API calls go through `client.requestMobile()`, which hits `mobile-api.zola.com` with Bearer JWT auth and a per-process `x-zola-session-id` header (CloudFront WAF requirement). No web API, no CSRF.
 
-Each tool file exports a `register*Tools(server, client)` function, listed once in `src/tools/index.ts` (`TOOL_REGISTRARS`). `tests/manifest-sync.test.ts` asserts `manifest.json`'s `tools` names exactly the registered set — add a new tool there too or CI fails.
+Each tool file exports a `register*Tools(server, client)` function, listed once in `src/tools/index.ts` (`TOOL_REGISTRARS`). `tests/packaging.test.ts` (`checkManifestRoster`) asserts `manifest.json`'s `tools` names exactly the registered set — add a new tool there too or CI fails.
 
 ## Environment
 
@@ -97,17 +97,17 @@ There is **no blanket `view: compact | full` parameter for size, and it was meas
 
 **`view` appears on four tools, and none of them is a size rung.** On `list_guests` it is for privacy. Its default `compact` rung keeps ids, names, tier, invited/RSVP state and per-event invitations and drops every guest's street address, email and phone; `view: "full"` returns the directory records untouched. The directory is the whole third-party guest list, and "who has not RSVP'd" must not put it in the transcript.
 
-On `list_events`, `list_inquiries` and `get_budget` it is `view: "full" | "brief"`, the mcp-host context-groups brief view. `full` (the default) is the usual JSON, unchanged. `brief` is one line per item, `title — <ISO date | no date> — <status>`, at most 120 chars, built by `briefLine` in `src/tools/hints.ts`. A line is cut as a whole, title first: the title shortens to a floor before the status is cut too. A title starting with `-- ` or `\` gets one leading `\`, because a line starting with `-- ` is a note, not an item. An empty read answers the single note `-- none`. Events and budget lines are plain text, since the couple writes those names. Inquiry lines carry vendor names, which vendors write, so they come inside the fleet's untrusted-data envelope (`untrustedBriefResult`): minified `{ untrusted_content, note, data: string[] }`. An event line's status is its RSVP counts. An inquiry line is the vendor (and its type), the last update, and read/unread (plus booked). `get_budget`'s brief view has one line per scheduled payment rather than per budget item, because a payment is what falls due. Its status is paid or due, and items with no payment scheduled are left out. These three are the tools whose `_meta.mint` hint (`familyMeta`, same file) sets `canonical: true`, so they are the reads the host's intent tools call. A brief view is a summary of a read that is already small. It is not a way to strip fields from a large one.
+On `list_events`, `list_inquiries` and `get_budget` it is `view: "full" | "brief"`, the mcp-host context-groups brief view. `full` (the default) is the usual JSON, unchanged. `brief` is one line per item, `title — <YYYY-MM-DD | no date> — <status>`, at most 120 chars, built with the shared `briefLine` / `briefDate` / `briefResult` from `@chrischall/mcp-utils` (the cut, escaping and note rules are the library's). Every brief answer comes inside the fleet's untrusted-data envelope, minified `{ untrusted_content, note, data: string[] }`; inquiry lines name their author (`Vendor names are written by the vendors.`). An empty read answers the single note `-- none`. An event line's date is the start's calendar day in the event's own `timezone`, and its status is its RSVP counts. An inquiry line is the vendor (and its type), the last update's day in the user's zone (`MCP_USER_TZ`), and read/unread (plus booked). `get_budget`'s brief view has one line per scheduled payment rather than per budget item, because a payment is what falls due. Its date is the due day read in UTC (Zola stores a day), its status is paid or due, and items with no payment scheduled are left out. These three are the tools whose `_meta.mint` hint (`familyMeta` in `src/tools/hints.ts`, `mintMeta('family')`) sets `canonical: true`, so they are the reads the host's intent tools call. A brief view is a summary of a read that is already small. It is not a way to strip fields from a large one.
 
 If response size is worth attacking here, the lever is already in the repo and is 10-100× larger: `projectGiftTracker` takes the tracker from ~154 KB to ~12 KB, and its docblock records that the bulk was `THANK_YOU_CARDS_PROMO` modules — *not* the image links. Extending that pattern to `get_storefront` / `search_storefronts` / `get_wedding_dashboard` from a captured payload is the work that pays. A subtractive rule that measurably does nothing is not.
 
 ## Testing
 
-Tests in `tests/`. Run with `npm test`. No real network — `client.requestMobile` is stubbed via `vi.spyOn`, and `client.getContext` is mocked the same way. Shared fixtures live in `tests/_fixtures.ts`. `vitest.config.ts` enables v8 coverage but does not currently enforce a threshold.
+Tests in `tests/`. Run with `npm test`. No real network — `client.requestMobile` is stubbed via `vi.spyOn`, and `client.getContext` is mocked the same way. Shared fixtures live in `tests/_fixtures.ts`. `vitest.config.ts` is the fleet preset (`defineFleetConfig`) with v8 coverage and no enforced threshold. `npm run typecheck` uses `tsconfig.test.json`, so tests are typechecked too.
 
 `tests/fixtures.leak.test.ts` guards this public repo against live-account data. All its checks scan every tracked text file (`git ls-files`, lockfile excepted). Its email and phone checks are committed — phone numbers must use a `555` placeholder (`555-01xx`); the list of real identifiers (names, the wedding slug and hashtag, the live wedding/account ids) is **not**, in any form — a salted digest of a name is dictionary-recoverable. Keep that list in the gitignored `tests/leak-denylist.local.txt` (one entry per line, `=` prefix for a case-sensitive match) or `ZOLA_LEAK_DENYLIST`. Ids in tests and docs are synthetic: `wedding_account_id` 1000001, events 2000001/2000002, guest groups 3000001…, `wedding_id` 7000001, `account_id` 7000002.
 
-Confirm-gated writes (`src/tools/_confirm.ts`) are exercised end-to-end in `tests/confirm-gates.test.ts`; unit tests drive a gated function through both phases with `confirmed()` from `tests/_confirm-helpers.ts`.
+Confirm-gated writes (`src/tools/_confirm.ts`) are exercised end-to-end in `tests/confirm-gates.test.ts`; unit tests drive a gated function through both phases with `confirmed()` from `tests/_confirm-helpers.ts`. Packaging, annotation, `_meta.mint` and boot invariants use the shared `@chrischall/mcp-utils/test` kit (`tests/packaging.test.ts`, `tests/tool-annotations.test.ts`, `tests/mint-hints.test.ts`, `tests/server-boot.test.ts`).
 
 `tests/version-sync.test.ts` is an invariant test (shared `versionSyncTest` from `@chrischall/mcp-utils/test`): every `// x-release-please-version` constant in `src/` must match `package.json`'s `version`, or CI fails. Tag any new version-bearing constant with that marker so release-please bumps it and the test asserts it.
 
@@ -126,41 +126,9 @@ mint.yaml           mcp-host hosting manifest (env / egress / state for registra
 
 The top-level `plugin.json` is a stub (`0.1.0`); the live plugin manifest is `.claude-plugin/plugin.json`.
 
-## Publishing constraints
+## Publishing and versioning
 
-The MCP Registry's [server.schema.json](https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json) caps `server.json`'s `description` at **100 characters**. Values over that fail `mcp-publisher publish` with HTTP 422 (`validation failed: expected length <= 100, location: body.description`). The other description fields (`manifest.json`, `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`) have no published length constraint and can stay longer.
-
-Sanity-check before committing a description change:
-
-```bash
-jq -r '.description | length' server.json
-```
-
-## Versioning
-
-Version appears in SIX files — all must match:
-
-1. `package.json` → `"version"`
-2. `package-lock.json` → top-level + first `packages[""]` entry (`npm version` handles both)
-3. `src/version.ts` → the `VERSION` const tagged `// x-release-please-version` (fed to the `McpServer` constructor and the fetchproxy bridge identity; `src/auth.ts` imports it rather than `package.json`, which would inline the whole manifest into the bundle)
-4. `manifest.json` → `"version"`
-5. `server.json` → `"version"` and `packages[].version` (two entries)
-6. `.claude-plugin/plugin.json` → `"version"`
-7. `.claude-plugin/marketplace.json` → outer `metadata.version` and `plugins[].version`
-
-### Important
-
-Do NOT manually bump versions or create tags unless the user explicitly asks. Versioning is handled by **release-please** (`.github/workflows/release-please.yml`), which bumps every file registered under `extra-files` in `release-please-config.json` automatically.
-
-### Release workflow
-
-Releases are driven by **release-please** (`googleapis/release-please-action`) — there is no separate tag/bump step:
-
-1. On every push to `main`, release-please scans Conventional-Commit messages since the last `v*` tag. `feat:`/`fix:`/etc. commits cause it to open or update a **release PR** (`chore(main): release X.Y.Z`) that bumps every version file and updates `CHANGELOG.md`.
-2. The release PR is the owner's gate — shipping it is the owner's call (fleet policy below); agents don't merge or label it.
-3. When the release PR merges, release-please creates the `vX.Y.Z` tag + GitHub Release from the changelog, then the same workflow's `publish` job runs: `npm ci` + build, package the `.skill`, `mcpb pack` the `.mcpb`, `npm publish --provenance`, MCP Registry publish (OIDC), optional ClawHub publish, and attaches the `.skill`/`.mcpb` to the release.
-
-Because release-please keys on Conventional Commits, a PR that squash-merges **without** a `feat:`/`fix:` prefix won't trigger a release. To force a version (e.g. to ship a feature that merged without a prefix), put a `Release-As: X.Y.Z` footer in a commit on `main` — release-please proposes exactly that version on its next run. (Squash settings: title = PR title, body = PR body, so a `Release-As:` line in the PR body lands in the squashed commit.) The repo allows **squash-merge only** — `--merge` and `--rebase` are blocked at the branch-protection ruleset level, so a merged branch's commits are never ancestors of `main`.
+Registry limits (the 100-char `server.json` description), the version-carrying files, and the release-please flow (never hand-bump a version or create a tag) are fleet conventions: see `docs/fleet-conventions.md` in [`chrischall/workflows`](https://github.com/chrischall/workflows). `tests/packaging.test.ts` checks them here.
 
 <!-- pr-workflow:v3 -->
 ## Pull requests & release notes
@@ -177,7 +145,7 @@ write-verification, transport archetypes, testing traps) live in
 ## Gotchas
 
 - **ESM + NodeNext**: imports must use `.js` extensions even for `.ts` source files (e.g. `import { client } from './client.js'`).
-- **Build before run**: `dist/` must exist before launching the server — `tsc` produces `dist/index.js` (the `bin`) and `esbuild` bundles to `dist/bundle.js` (the MCPB entry point). `npm run build` does both.
+- **Build before run**: `dist/` must exist before launching the server — `tsc` produces `dist/index.js` (the `bin`) and `mcp-utils-bundle` (esbuild) bundles to `dist/bundle.js` (the MCPB entry point). `npm run build` does both.
 - **Mobile API envelope**: most mobile API responses wrap data in `{ data: ... }`. Type the fetch result accordingly.
 - **WAF header**: every `mobile-api.zola.com` request must carry `x-zola-session-id` (a per-process UUID set in `ZolaClient`). Drop it and CloudFront returns 403.
   The value must be an **UPPERCASE** UUID — the WAF matches the uppercase-hex shape Apple's `NSUUID.uuidString` emits in the iPhone app this API serves. `crypto.randomUUID()` is lowercase, so `ZolaClient` calls `.toUpperCase()`; removing it returns an opaque HTML 403 ("Request blocked") on every call, refresh included, which looks exactly like a revoked token. Guarded by two tests in `tests/client.test.ts`.

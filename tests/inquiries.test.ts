@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { textOf } from '@chrischall/mcp-utils/test';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { client } from '../src/client.js';
 import { listInquiries, getInquiryConversation, markInquiryRead } from '../src/tools/inquiries.js';
 import { setupClientMocks } from './_fixtures.js';
@@ -82,7 +83,7 @@ const MOCK_CONVERSATION = {
 };
 
 describe('inquiry tools', () => {
-  let reqSpy: ReturnType<typeof vi.spyOn<typeof client, 'requestMobile'>>;
+  let reqSpy: MockInstance<typeof client.requestMobile>;
 
   beforeEach(() => {
     reqSpy = setupClientMocks();
@@ -98,7 +99,7 @@ describe('inquiry tools', () => {
     const result = await listInquiries(client);
 
     expect(reqSpy).toHaveBeenCalledWith('POST', '/v3/inquiries/unified-inquiries', {});
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed).toHaveLength(1);
     expect(parsed[0].inquiry_uuid).toBe('inquiry-uuid-1');
     expect(parsed[0].vendor_name).toBe('DM Weddings');
@@ -113,7 +114,7 @@ describe('inquiry tools', () => {
     const result = await getInquiryConversation(client, { uuid: 'inquiry-uuid-1' });
 
     expect(reqSpy).toHaveBeenCalledWith('GET', '/v3/inquiries/inquiry-uuid-1/conversation');
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed.inquiry_status).toBe('READY');
     expect(parsed.participants).toHaveLength(2);
     expect(parsed.messages).toHaveLength(2);
@@ -126,6 +127,6 @@ describe('inquiry tools', () => {
     const result = await markInquiryRead(client, { uuid: 'inquiry-uuid-1' });
 
     expect(reqSpy).toHaveBeenCalledWith('PUT', '/v3/inquiries/inquiry-uuid-1/conversation/read');
-    expect(result.content[0].text).toContain('inquiry-uuid-1');
+    expect(textOf(result)).toContain('inquiry-uuid-1');
   });
 });

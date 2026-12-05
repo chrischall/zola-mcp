@@ -424,9 +424,10 @@ describe('the intermittent 403', () => {
     const err = await fetchRegistryCollection(stubClient({ key: 'k', public: true }), {
       fetchImpl: fetchImpl as unknown as typeof fetch,
       backoffBaseMs: 0,
-    }).catch((e) => e as RegistryReadError);
+    }).catch((e: unknown) => e as RegistryReadError);
 
     expect(fetchImpl).toHaveBeenCalledTimes(3);
+    if (!(err instanceof RegistryReadError)) throw new Error('expected a RegistryReadError');
     expect(err.step).toBe('fetch:blocked');
     expect(err.message).toMatch(/bot-detection or rate-limiting rather than an auth failure/);
     // The next person's instinct is "point it at mobile-api"; say why that fails.
@@ -451,7 +452,7 @@ describe('the intermittent 403', () => {
     vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: TimerHandler, ms?: number) => {
       delays.push(ms ?? 0);
       return realSetTimeout(fn as () => void, 0);
-    }) as typeof setTimeout);
+    }) as unknown as typeof setTimeout);
 
     const fetchImpl = vi.fn().mockResolvedValue(fail(429));
     await fetchRegistryCollection(stubClient({ key: 'k', public: true }), {
@@ -518,6 +519,27 @@ describe('fetchRegistryCollection timeouts and cancellation', () => {
     controller.abort(new Error('client cancelled'));
     const err = await pending.catch((e: unknown) => e);
 
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect((err as Error).message).toContain('client cancelled');
+  });
+  it('stops waiting out a retry backoff when the MCP call is cancelled', async () => {
+    const { withCallSignal } = await import('@chrischall/mcp-utils');
+    const throttled = { ok: false, status: 429, text: async () => 'blocked' } as Response;
+    const fetchImpl = vi.fn().mockResolvedValue(throttled);
+    const controller = new AbortController();
+    const started = Date.now();
+    const pending = withCallSignal(controller.signal, () =>
+      fetchRegistryCollection(stubClient({ key: 'couple-registry', public: true }), {
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+        attempts: 3,
+        backoffBaseMs: 60_000,
+      })
+    );
+    await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
+    controller.abort(new Error('client cancelled'));
+    const err = await pending.catch((e: unknown) => e);
+
+    expect(Date.now() - started).toBeLessThan(5_000);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect((err as Error).message).toContain('client cancelled');
   });

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { client } from '../src/client.js';
 import {
   setEventGuests,
@@ -108,7 +108,7 @@ const EVENTS = {
  * guards against cross-test mutation.
  */
 function wire(
-  reqSpy: ReturnType<typeof vi.spyOn<typeof client, 'requestMobile'>>,
+  reqSpy: MockInstance<typeof client.requestMobile>,
   dirGroups: () => ReturnType<typeof group>[]
 ) {
   reqSpy.mockImplementation((async (method: string, path: string) => {
@@ -122,7 +122,7 @@ function wire(
 }
 
 /** Find the single bulk/directory PUT body the handler sent. */
-function putBody(reqSpy: ReturnType<typeof vi.spyOn<typeof client, 'requestMobile'>>) {
+function putBody(reqSpy: MockInstance<typeof client.requestMobile>) {
   const call = reqSpy.mock.calls.find(
     (c) => c[0] === 'PUT' && String(c[1]).includes('/bulk/directory')
   );
@@ -131,7 +131,7 @@ function putBody(reqSpy: ReturnType<typeof vi.spyOn<typeof client, 'requestMobil
 }
 
 describe('event-invitation tools (mobile API)', () => {
-  let reqSpy: ReturnType<typeof vi.spyOn<typeof client, 'requestMobile'>>;
+  let reqSpy: MockInstance<typeof client.requestMobile>;
 
   beforeEach(() => {
     reqSpy = setupClientMocks();

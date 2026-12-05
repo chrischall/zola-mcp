@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestHarness, parseToolResult } from '@chrischall/mcp-utils/test';
+import { createTestHarness, fakeJwt, parseToolResult } from '@chrischall/mcp-utils/test';
 import { ZolaClient } from '../src/client.js';
 import { registerHealthcheckTools } from '../src/tools/healthcheck.js';
 
@@ -31,11 +31,7 @@ const CLOUDFRONT_BLOCK =
   'Request ID: AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdefghijklmnopqr==</PRE><ADDRESS></ADDRESS></BODY></HTML>';
 
 function makeMockJwt(exp: number): string {
-  const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
-  const payload = Buffer.from(
-    JSON.stringify({ exp, iss: 'svc-user', sub: 'test-user', session_id: 'test-session-id' }),
-  ).toString('base64url');
-  return `${header}.${payload}.mock-signature`;
+  return fakeJwt({ exp, iss: 'svc-user', sub: 'test-user', session_id: 'test-session-id' }, { alg: 'HS256', signature: 'mock-signature' });
 }
 
 const FUTURE_EXP = Math.floor(Date.now() / 1000) + 3600;

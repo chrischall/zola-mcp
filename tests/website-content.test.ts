@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { textOf } from '@chrischall/mcp-utils/test';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { client } from '../src/client.js';
 import {
   listFaqs,
@@ -39,7 +40,7 @@ const PAGES_PATH = '/v3/websites/pages/wedding-accounts/full';
  * Routes by method + path so the tests do not depend on call order.
  */
 function wireRemovals(
-  reqSpy: ReturnType<typeof vi.spyOn<typeof client, 'requestMobile'>>,
+  reqSpy: MockInstance<typeof client.requestMobile>,
   pages: unknown = MOCK_PAGES_RESPONSE
 ) {
   reqSpy.mockImplementation((async (method: string, path: string) => {
@@ -61,13 +62,13 @@ function wireRemovals(
   }) as never);
 }
 
-const pageLookups = (reqSpy: ReturnType<typeof vi.spyOn<typeof client, 'requestMobile'>>) =>
+const pageLookups = (reqSpy: MockInstance<typeof client.requestMobile>) =>
   reqSpy.mock.calls.filter((c) => c[0] === 'GET' && c[1] === PAGES_PATH);
-const deletes = (reqSpy: ReturnType<typeof vi.spyOn<typeof client, 'requestMobile'>>) =>
+const deletes = (reqSpy: MockInstance<typeof client.requestMobile>) =>
   reqSpy.mock.calls.filter((c) => c[0] === 'DELETE');
 
 describe('website-content: faqs', () => {
-  let reqSpy: ReturnType<typeof vi.spyOn<typeof client, 'requestMobile'>>;
+  let reqSpy: MockInstance<typeof client.requestMobile>;
 
   beforeEach(() => {
     reqSpy = setupClientMocks();
@@ -88,7 +89,7 @@ describe('website-content: faqs', () => {
     const result = await listFaqs(client);
 
     expect(reqSpy).toHaveBeenCalledWith('GET', '/v3/websites/faqs/wedding-accounts/1000001');
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed).toHaveLength(1);
     expect(parsed[0].question).toBe('Q1');
   });
@@ -107,7 +108,7 @@ describe('website-content: faqs', () => {
       answer: 'Yes',
       display_order: 0,
     });
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed.faq_entity_id).toBe(9999);
   });
 
@@ -130,7 +131,7 @@ describe('website-content: faqs', () => {
       answer: 'Updated.',
       display_order: 3,
     });
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed.question).toBe('Updated?');
   });
 
@@ -192,7 +193,7 @@ describe('website-content: faqs', () => {
       removeFaq(client, { faq_entity_id: 6522901, confirmToken }, ctx)
     );
 
-    expect(JSON.parse(result.content[0].text).removed).toBe(6522901);
+    expect(JSON.parse(textOf(result)).removed).toBe(6522901);
   });
 
   // Gap 5: cross-type cache — one GET populates HOME, FAQ, POI, and TRAVEL
@@ -210,7 +211,7 @@ describe('website-content: faqs', () => {
 });
 
 describe('website-content: home sections', () => {
-  let reqSpy: ReturnType<typeof vi.spyOn<typeof client, 'requestMobile'>>;
+  let reqSpy: MockInstance<typeof client.requestMobile>;
 
   beforeEach(() => {
     reqSpy = setupClientMocks();
@@ -231,7 +232,7 @@ describe('website-content: home sections', () => {
     const result = await listHomeSections(client);
 
     expect(reqSpy).toHaveBeenCalledWith('GET', '/v3/websites/home-sections/wedding-accounts/1000001');
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed[0].title).toBe('Story 1');
   });
 
@@ -316,12 +317,12 @@ describe('website-content: home sections', () => {
       removeHomeSection(client, { homepage_entity_id: 1381564, confirmToken }, ctx)
     );
 
-    expect(JSON.parse(result.content[0].text).removed).toBe(1381564);
+    expect(JSON.parse(textOf(result)).removed).toBe(1381564);
   });
 });
 
 describe('website-content: points of interest', () => {
-  let reqSpy: ReturnType<typeof vi.spyOn<typeof client, 'requestMobile'>>;
+  let reqSpy: MockInstance<typeof client.requestMobile>;
 
   beforeEach(() => {
     reqSpy = setupClientMocks();
@@ -343,7 +344,7 @@ describe('website-content: points of interest', () => {
       'GET',
       '/v3/websites/points-of-interest/wedding-accounts/1000001'
     );
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed[0].title).toBe('Rhino Market');
   });
 
@@ -425,12 +426,12 @@ describe('website-content: points of interest', () => {
       removePoi(client, { poi_entity_id: 5506041, confirmToken }, ctx)
     );
 
-    expect(JSON.parse(result.content[0].text).removed).toBe(5506041);
+    expect(JSON.parse(textOf(result)).removed).toBe(5506041);
   });
 });
 
 describe('website-content: travel items', () => {
-  let reqSpy: ReturnType<typeof vi.spyOn<typeof client, 'requestMobile'>>;
+  let reqSpy: MockInstance<typeof client.requestMobile>;
 
   beforeEach(() => {
     reqSpy = setupClientMocks();
@@ -447,7 +448,7 @@ describe('website-content: travel items', () => {
     } as never);
     const result = await listTravelItems(client);
     expect(reqSpy).toHaveBeenCalledWith('GET', '/v3/websites/travel/wedding-accounts/1000001');
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed[0].name).toBe('DoubleTree');
   });
 

@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { textOf } from '@chrischall/mcp-utils/test';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { client } from '../src/client.js';
 import { listEvents, trackRsvps, getGiftTracker, getRegistry, updateEvent } from '../src/tools/events.js';
 import { setupClientMocks } from './_fixtures.js';
@@ -73,7 +74,7 @@ const MOCK_GIFT_TRACKER_RESPONSE = {
 };
 
 describe('events & wedding tools', () => {
-  let reqSpy: ReturnType<typeof vi.spyOn<typeof client, 'requestMobile'>>;
+  let reqSpy: MockInstance<typeof client.requestMobile>;
 
   beforeEach(() => {
     reqSpy = setupClientMocks();
@@ -89,7 +90,7 @@ describe('events & wedding tools', () => {
     const result = await listEvents(client);
 
     expect(reqSpy).toHaveBeenCalledWith('GET', '/v3/websites/events/wedding-accounts/1000001/groups');
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed).toHaveLength(1);
     expect(parsed[0].name).toBe('Reception');
     expect(parsed[0].type).toBe('RECEPTION');
@@ -102,7 +103,7 @@ describe('events & wedding tools', () => {
     const result = await trackRsvps(client);
 
     expect(reqSpy).toHaveBeenCalledWith('GET', '/v3/websites/events/track-rsvps');
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed).toHaveLength(1);
     expect(parsed[0].event_name).toBe('Reception');
     expect(parsed[0].num_guests_attending).toBe(50);
@@ -115,7 +116,7 @@ describe('events & wedding tools', () => {
     const result = await getGiftTracker(client);
 
     expect(reqSpy).toHaveBeenCalledWith('GET', '/v3/gift_tracker/registry-1');
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed.total_gifts_received).toBe(3);
     expect(parsed.gifts).toHaveLength(1);
     expect(parsed.gifts[0].title).toBe('Le Creuset Dutch Oven');
@@ -166,7 +167,7 @@ describe('events & wedding tools', () => {
         start_at: '2026-10-17T18:30:00Z',
       })
     );
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed.name).toBe('Updated Reception');
   });
 

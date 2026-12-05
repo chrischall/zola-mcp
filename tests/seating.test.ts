@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { textOf } from '@chrischall/mcp-utils/test';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { client } from '../src/client.js';
 import { listSeatingCharts, getSeatingChart, listUnseatedGuests, assignSeat } from '../src/tools/seating.js';
 import { setupClientMocks } from './_fixtures.js';
@@ -96,7 +97,7 @@ const MOCK_DIRECTORY = {
 };
 
 describe('seating tools', () => {
-  let reqSpy: ReturnType<typeof vi.spyOn<typeof client, 'requestMobile'>>;
+  let reqSpy: MockInstance<typeof client.requestMobile>;
 
   beforeEach(() => {
     reqSpy = setupClientMocks();
@@ -112,7 +113,7 @@ describe('seating tools', () => {
     const result = await listSeatingCharts(client);
 
     expect(reqSpy).toHaveBeenCalledWith('GET', '/v3/seating-charts/summaries');
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed).toHaveLength(1);
     expect(parsed[0].name).toBe('Reception');
   });
@@ -123,7 +124,7 @@ describe('seating tools', () => {
     const result = await getSeatingChart(client, { uuid: 'chart-uuid-1' });
 
     expect(reqSpy).toHaveBeenCalledWith('GET', '/v3/seating-charts/chart-uuid-1');
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed.name).toBe('Reception');
     expect(parsed.tables).toHaveLength(1);
     expect(parsed.tables[0].seats[1].occupant.display_name).toBe('Pat Morgan');
@@ -135,7 +136,7 @@ describe('seating tools', () => {
     const result = await listUnseatedGuests(client);
 
     expect(reqSpy).toHaveBeenCalledWith('POST', '/v3/guestlists/directory/wedding-accounts/1000001', { sort_by_name_asc: true });
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed).toEqual([
       {
         guest_uuid: 'guest-uuid-2',
@@ -170,7 +171,7 @@ describe('seating tools', () => {
       table_uuid: 'table-uuid-1',
       seating_chart_uuid: 'chart-uuid-1',
     });
-    expect(result.content[0].text).toContain('chart-uuid-1');
-    expect(result.content[0].text).toContain('Reception');
+    expect(textOf(result)).toContain('chart-uuid-1');
+    expect(textOf(result)).toContain('Reception');
   });
 });

@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { textOf } from '@chrischall/mcp-utils/test';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { client } from '../src/client.js';
 import { getBudget, updateBudgetItem } from '../src/tools/budget.js';
 import { setupClientMocks } from './_fixtures.js';
@@ -46,7 +47,7 @@ const MOCK_BUDGET_RESPONSE = {
 };
 
 describe('budget tools', () => {
-  let reqSpy: ReturnType<typeof vi.spyOn<typeof client, 'requestMobile'>>;
+  let reqSpy: MockInstance<typeof client.requestMobile>;
 
   beforeEach(() => {
     reqSpy = setupClientMocks();
@@ -63,7 +64,7 @@ describe('budget tools', () => {
 
     expect(reqSpy).toHaveBeenCalledWith('GET', '/v3/budgets');
     expect(result.content[0].type).toBe('text');
-    const parsed = JSON.parse(result.content[0].text);
+    const parsed = JSON.parse(textOf(result));
     expect(parsed.budgeted_cents).toBe(3000000);
     expect(parsed.items).toHaveLength(1);
     expect(parsed.items[0].uuid).toBe('8b90d700-c891-46f9-87c5-f0f8b786b457');
@@ -98,8 +99,8 @@ describe('budget tools', () => {
       title: 'Venue',
       account_vendor_uuid: 'vendor-uuid-1',
     });
-    expect(result.content[0].text).toContain('Venue');
-    expect(result.content[0].text).toContain('2600000');
+    expect(textOf(result)).toContain('Venue');
+    expect(textOf(result)).toContain('2600000');
   });
 
   it('updateBudgetItem: throws descriptive error when uuid not found', async () => {

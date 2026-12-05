@@ -398,7 +398,7 @@ export function registerGuestTools(server: McpServer, client: ZolaClient): void 
       postal_code: z.string().optional(),
       country_code: z.string().optional().describe('Default: US (only sent with an address)'),
     }),
-    annotations: { destructiveHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     _meta: familyMeta('change', { aliases: ['add a guest'] }),
   }, (args) => addGuest(client, args));
 
@@ -413,7 +413,7 @@ export function registerGuestTools(server: McpServer, client: ZolaClient): void 
       postal_code: z.string().optional(),
       country_code: z.string().optional().describe('Default: US'),
     }),
-    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args) => updateGuestAddress(client, args));
 
@@ -425,7 +425,7 @@ export function registerGuestTools(server: McpServer, client: ZolaClient): void 
       guest_group_id: z.number().describe('Guest group ID from list_guests'),
       confirmToken: confirmTokenParam,
     }),
-    annotations: { destructiveHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     _meta: familyMeta('change'),
   }, (args, ctx) => removeGuest(client, args, ctx));
 }

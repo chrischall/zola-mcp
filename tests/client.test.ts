@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { fakeJwt } from '@chrischall/mcp-utils/test';
 import { ZolaClient } from '../src/client.js';
 
+/** A rejected call's error, for asserting its fields. */
+type Failure = Error & Record<string, unknown>;
+
 function makeMockJwt(exp: number, sessionId = 'test-session-id'): string {
-  const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
-  const payload = Buffer.from(
-    JSON.stringify({ exp, iss: 'svc-user', sub: 'test-user', session_id: sessionId })
-  ).toString('base64url');
-  return `${header}.${payload}.mock-signature`;
+  return fakeJwt({ exp, iss: 'svc-user', sub: 'test-user', session_id: sessionId }, { alg: 'HS256', signature: 'mock-signature' });
 }
 
 const FUTURE_EXP = Math.floor(Date.now() / 1000) + 3600;
@@ -274,7 +274,7 @@ describe('ZolaClient', () => {
       fetchMock.mockResolvedValue(makeResponse({ code: 404, message: 'not found' }, 404));
 
       const client = new ZolaClient();
-      const err = await client.requestMobile('GET', '/v3/registries/abc').catch((e) => e);
+      const err = (await client.requestMobile('GET', '/v3/registries/abc').catch((e: unknown) => e)) as Failure;
 
       expect(err.name).toBe('ZolaApiError');
       expect(err.stage).toBe('http');
@@ -289,7 +289,7 @@ describe('ZolaClient', () => {
       fetchMock.mockRejectedValue(new Error('ECONNRESET'));
 
       const client = new ZolaClient();
-      const err = await client.requestMobile('GET', '/v3/test').catch((e) => e);
+      const err = (await client.requestMobile('GET', '/v3/test').catch((e: unknown) => e)) as Failure;
 
       expect(err.stage).toBe('transport');
       expect(err.status).toBeNull();
@@ -311,7 +311,7 @@ describe('ZolaClient', () => {
       } as unknown as Response);
 
       const client = new ZolaClient();
-      const err = await client.requestMobile('GET', '/v4/shop/registry').catch((e) => e);
+      const err = (await client.requestMobile('GET', '/v4/shop/registry').catch((e: unknown) => e)) as Failure;
 
       expect(err.stage).toBe('parse');
       expect(err.status).toBe(200);
@@ -327,7 +327,7 @@ describe('ZolaClient', () => {
       fetchMock.mockResolvedValue(makeResponse({ error: `bad token ${jwt}` }, 403));
 
       const client = new ZolaClient();
-      const err = await client.requestMobile('GET', '/v3/test').catch((e) => e);
+      const err = (await client.requestMobile('GET', '/v3/test').catch((e: unknown) => e)) as Failure;
 
       // Redaction must not cost us the status code.
       expect(err.message).not.toContain(jwt);
@@ -693,7 +693,7 @@ describe('ZolaClient timeouts and cancellation', () => {
     fetchMock.mockImplementation(hangUntilAborted);
 
     const client = new ZolaClient({ requestTimeoutMs: 20 });
-    const err = await client.requestMobile('GET', '/v3/test').catch((e) => e);
+    const err = (await client.requestMobile('GET', '/v3/test').catch((e: unknown) => e)) as Failure;
 
     expect(err.stage).toBe('transport');
     expect(err.message).toContain('/v3/test');
@@ -706,7 +706,7 @@ describe('ZolaClient timeouts and cancellation', () => {
     const { WriteOutcomeUnknownError } = await import('@chrischall/mcp-utils');
 
     const client = new ZolaClient({ requestTimeoutMs: 20 });
-    const err = await client.requestMobile('POST', '/v3/guests', { a: 1 }).catch((e) => e);
+    const err = (await client.requestMobile('POST', '/v3/guests', { a: 1 }).catch((e: unknown) => e)) as Failure;
 
     expect(err).toBeInstanceOf(WriteOutcomeUnknownError);
     expect(err.outcomeUnknown).toBe(true);
@@ -728,7 +728,7 @@ describe('ZolaClient timeouts and cancellation', () => {
 
     const client = new ZolaClient();
     for (const method of ['PUT', 'DELETE', 'PATCH']) {
-      const err = await client.requestMobile(method, '/v3/x', {}).catch((e) => e);
+      const err = (await client.requestMobile(method, '/v3/x', {}).catch((e: unknown) => e)) as Failure;
       expect(err).toBeInstanceOf(WriteOutcomeUnknownError);
       expect(err.timedOut).toBe(false);
       expect(err.message).toContain('fetch failed');
@@ -740,7 +740,7 @@ describe('ZolaClient timeouts and cancellation', () => {
     fetchMock.mockRejectedValue(new TypeError('fetch failed'));
     const { WriteOutcomeUnknownError } = await import('@chrischall/mcp-utils');
 
-    const err = await new ZolaClient().requestMobile('GET', '/v3/x').catch((e) => e);
+    const err = (await new ZolaClient().requestMobile('GET', '/v3/x').catch((e: unknown) => e)) as Failure;
     expect(err).not.toBeInstanceOf(WriteOutcomeUnknownError);
     expect(err.stage).toBe('transport');
   });
@@ -749,7 +749,7 @@ describe('ZolaClient timeouts and cancellation', () => {
     fetchMock.mockImplementation(hangUntilAborted);
 
     const client = new ZolaClient({ requestTimeoutMs: 20 });
-    const err = await client.requestMobile('GET', '/v3/test').catch((e) => e);
+    const err = (await client.requestMobile('GET', '/v3/test').catch((e: unknown) => e)) as Failure;
 
     expect(fetchMock.mock.calls[0][0]).toContain('/v3/sessions/refresh');
     expect(err).toBeInstanceOf(Error);
@@ -765,9 +765,9 @@ describe('ZolaClient timeouts and cancellation', () => {
     const controller = new AbortController();
     const pending = withCallSignal(controller.signal, () => client.requestMobile('GET', '/v3/test'));
     controller.abort(new Error('client cancelled'));
-    const err = await pending.catch((e: unknown) => e);
+    const err = (await pending.catch((e: unknown) => e)) as Failure;
 
-    expect((err as { stage: string }).stage).toBe('transport');
-    expect((err as Error).message).toContain('client cancelled');
+    expect(err.stage).toBe('transport');
+    expect(err.message).toContain('client cancelled');
   });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { McpServer } from '@modelcontextprotocol/server';
+import { listRegisteredTools } from '@chrischall/mcp-utils/test';
 import { client } from '../src/client.js';
 import { registerEventTools } from '../src/tools/events.js';
 import { registerEventInvitationTools } from '../src/tools/event-invitations.js';
@@ -11,24 +11,18 @@ interface ToolConfig {
   annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean };
 }
 
-/** Capture each tool's registration config without starting a server. */
-function collect(): Map<string, ToolConfig> {
-  const tools = new Map<string, ToolConfig>();
-  const server = {
-    registerTool: (name: string, config: ToolConfig) => {
-      tools.set(name, config);
-    },
-  } as unknown as McpServer;
-  registerEventTools(server, client);
-  registerEventInvitationTools(server, client);
-  registerWebsiteTools(server, client);
-  registerRegistryItemTools(server, client);
-  return tools;
-}
+/** Each tool's listed config, as a real server registers it. */
+const tools = new Map<string, ToolConfig>(
+  (
+    await listRegisteredTools(
+      [registerEventTools, registerEventInvitationTools, registerWebsiteTools, registerRegistryItemTools].map(
+        (register) => (server) => register(server, client),
+      ),
+    )
+  ).map((t) => [t.name, t as ToolConfig]),
+);
 
 describe('write tools that remove or overwrite user data are marked destructive', () => {
-  const tools = collect();
-
   // Clients use destructiveHint to decide whether to ask before running a
   // tool. Each of these discards data the user cannot get back:
   //  - removing an event invitation drops the guest's recorded RSVP;

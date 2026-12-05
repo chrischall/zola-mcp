@@ -1,4 +1,5 @@
 import {
+  cancellableSleep,
   currentCallSignal,
   extractNextDataText,
   truncateErrorMessage,
@@ -345,8 +346,6 @@ const RETRYABLE_PAGE_STATUS = new Set([403, 429, 500, 502, 503, 504]);
 const PAGE_ATTEMPTS = 3;
 const PAGE_BACKOFF_BASE_MS = 1000;
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
 /**
  * Fetch the registry page, retrying the statuses CloudFront uses for throttling.
  *
@@ -398,7 +397,7 @@ async function fetchRegistryPage(
       const callSignal = currentCallSignal();
       if (callSignal?.aborted) throw callSignal.reason;
       if (attempt < attempts) {
-        await sleep(backoffBaseMs * 2 ** (attempt - 1));
+        await cancellableSleep(backoffBaseMs * 2 ** (attempt - 1));
         continue;
       }
       throw new RegistryReadError(
@@ -414,7 +413,7 @@ async function fetchRegistryPage(
     lastBody = await response.text().catch(() => '');
 
     if (RETRYABLE_PAGE_STATUS.has(response.status) && attempt < attempts) {
-      await sleep(backoffBaseMs * 2 ** (attempt - 1));
+      await cancellableSleep(backoffBaseMs * 2 ** (attempt - 1));
       continue;
     }
     break;
