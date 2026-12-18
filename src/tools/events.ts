@@ -70,31 +70,59 @@ interface GiftTracker {
 import { MobileEnvelope, ToolResult, jsonResult } from '../types.js';
 import { fetchRegistryCollection } from '../registry-collection.js';
 import { CONFIRM_NOTE, confirmTokenParam, confirmWrite, diffFields, type GatedResult, type ServerContext } from './_confirm.js';
-import { briefDate, briefLine, briefResult, briefViewParam, isBriefView, isValidTimeZone } from '@chrischall/mcp-utils';
+import {
+  NO_DATE,
+  briefDate,
+  briefLine,
+  briefResult,
+  briefViewParam,
+  briefWindowParams,
+  inBriefWindow,
+  isBriefView,
+  isValidTimeZone,
+} from '@chrischall/mcp-utils';
+import { type DayWindow, hasWindow } from './_window.js';
 import { familyMeta } from './hints.js';
 
 /**
- * One brief line per event: `name — start date — RSVP counts`. The date is
- * the start's calendar day in the event's own zone (Zola stores one per
+ * The start's calendar day in the event's own zone (Zola stores one per
  * event), falling back to the user's zone when it is missing or unknown.
  */
+function eventDay(e: Partial<WeddingEvent>): string {
+  const timeZone = typeof e.timezone === 'string' && isValidTimeZone(e.timezone) ? e.timezone : undefined;
+  return briefDate(e.start_at, timeZone ? { timeZone } : {});
+}
+
+/** One brief line per event: `name — start date — RSVP counts`. */
 export function eventBriefLine(e: Partial<WeddingEvent>): string {
   const status = e.collect_rsvps
     ? `${e.num_guests_attending ?? 0} attending, ${e.num_guests_declined ?? 0} declined, ${e.num_guests_not_responded ?? 0} no reply`
     : 'not collecting rsvps';
-  const timeZone = typeof e.timezone === 'string' && isValidTimeZone(e.timezone) ? e.timezone : undefined;
-  return briefLine({ title: e.name, date: briefDate(e.start_at, timeZone ? { timeZone } : {}), status });
+  return briefLine({ title: e.name, date: eventDay(e), status });
 }
 
-export async function listEvents(client: ZolaClient, args: { view?: string } = {}): Promise<ToolResult> {
+/**
+ * Every event, or those starting in the `start`..`end` days. The API returns
+ * the whole list in one answer, so the range is applied here, on the same day
+ * the brief line prints. Undated events are in no range: the brief view counts
+ * them in a note, and the full view (which has no notes) keeps them.
+ */
+export async function listEvents(client: ZolaClient, args: { view?: string } & DayWindow = {}): Promise<ToolResult> {
+  const ranged = hasWindow(args);
   const { weddingAccountId } = await client.getContext();
   const response = await client.requestMobile<MobileEnvelope<EventGroup[]>>(
     'GET',
     `/v3/websites/events/wedding-accounts/${weddingAccountId}/groups`
   );
   const events = response.data.flatMap((group) => group.events);
-  if (isBriefView(args.view)) return briefResult(events.map(eventBriefLine));
-  return jsonResult(events);
+  const inRange = (e: WeddingEvent) => inBriefWindow(eventDay(e), args.start, args.end);
+  const undated = (e: WeddingEvent) => eventDay(e) === NO_DATE;
+  if (isBriefView(args.view)) {
+    const hidden = ranged ? events.filter(undated).length : 0;
+    const header = hidden > 0 ? [`${hidden} ${hidden === 1 ? 'event' : 'events'} with no date, not shown`] : [];
+    return briefResult(events.filter(inRange).map(eventBriefLine), { header });
+  }
+  return jsonResult(ranged ? events.filter((e) => inRange(e) || undated(e)) : events);
 }
 
 export async function trackRsvps(client: ZolaClient): Promise<ToolResult> {
@@ -296,12 +324,13 @@ export async function updateEvent(client: ZolaClient, args: {
 
 export function registerEventTools(server: McpServer, client: ZolaClient): void {
   server.registerTool('list_events', {
-    description: 'List all wedding events (ceremony, reception, rehearsal dinner, etc.) with RSVP counts',
+    description: 'List all wedding events (ceremony, reception, rehearsal dinner, etc.) with RSVP counts, or only those starting in a start/end date range',
     inputSchema: z.object({
-      view: briefViewParam(['full'], "The date is the start, in the event's zone; status is the RSVP counts."),
+      ...briefWindowParams(),
+      view: briefViewParam(['full'], "The date is the start, in the event's zone; status is the RSVP counts. With start/end, an event with no date is counted in a note here and kept in \"full\"."),
     }),
     annotations: { readOnlyHint: true, openWorldHint: true },
-    _meta: familyMeta('whats-on', { canonical: true, aliases: ['wedding', 'wedding events', 'ceremony', 'reception', 'rehearsal dinner', 'wedding schedule'] }),
+    _meta: familyMeta('whats-on', { canonical: true, when: { start: 'start', end: 'end' }, aliases: ['wedding', 'wedding events', 'ceremony', 'reception', 'rehearsal dinner', 'wedding schedule'] }),
   }, (args) => listEvents(client, args));
 
   server.registerTool('track_rsvps', {

@@ -68,7 +68,7 @@ Results that carry third-party text say so up front. Names, messages, titles, de
 - `remove_vendor` — Unbook a vendor
 
 ### Budget
-- `get_budget` — Budget summary with all items; `view: "brief"` gives one line per scheduled vendor payment (due date, paid/due)
+- `get_budget` — Budget summary with all items; `view: "brief"` gives one line per scheduled vendor payment (due date, paid/due), limited by `start`/`end` to a date range
 - `update_budget_item` — Update cost or note
 
 ### Guests
@@ -89,7 +89,7 @@ Results that carry third-party text say so up front. Names, messages, titles, de
 - `mark_inquiry_read` — Mark as read
 
 ### Events & RSVPs
-- `list_events` — All events with RSVP counts; `view: "brief"` gives one line per event (start date, RSVP counts)
+- `list_events` — All events with RSVP counts; `view: "brief"` gives one line per event (start date, RSVP counts); `start`/`end` limit it to a date range
 - `track_rsvps` — RSVP tracking per event
 - `get_gift_tracker` — Gifts received, thank-you status
 - `get_registry` — Registry items with per-item purchase state (`requested_qty`, `purchased_qty`, `marked_fulfilled`, `availability`, `inconsistent`); paged via `limit`/`offset`
@@ -176,4 +176,8 @@ Zola is a member of the **family** group (mcp-host context groups): 76 of 77 too
   - **other:** `preview_card_template`, `preview_qrcode`
 <!-- /fleet:context-groups -->
 
-Each canonical read answers `view: "brief"`: `list_events` one line per event (start date in the event's zone, RSVP counts), `list_inquiries` one line per vendor inquiry (last update, read/unread, booked), and `get_budget` one line per scheduled vendor payment (due date, paid or due). An empty read answers the single note line `-- none`. None takes a subject: an account holds one wedding, so there is nothing to choose between, and none takes a date range. A compound ask looks like "what's on this weekend, and is anything due for the wedding?" — the group asks `list_events` and `get_budget` together. Zola is reached through a cached refresh token; the browser (ContextMint Bridge) is needed only to bootstrap or renew that token, so when neither a token nor a signed-in zola.com tab is available the group answers that Zola needs your browser open.
+Each canonical read answers `view: "brief"`: `list_events` one line per event (start date in the event's zone, RSVP counts), `list_inquiries` one line per vendor inquiry (last update, read/unread, booked), and `get_budget` one line per scheduled vendor payment (due date, paid or due). An empty read answers the single note line `-- none`. None takes a subject: an account holds one wedding, so there is nothing to choose between.
+
+`list_events` and `get_budget` (brief view) take an optional date range: `start` and `end`, inclusive `YYYY-MM-DD` days, either of which may be left out. Items with no date are counted in a `-- ` note, and so are unpaid payments due before `start`: mention those, as they may be overdue. `list_inquiries` takes no range; it always answers with every inquiry, read or unread.
+
+A compound ask looks like "what's on this weekend, and is anything due for the wedding?" — the group asks `list_events` and `get_budget` together. Zola is reached through a cached refresh token; the browser is needed only to bootstrap or renew that token, so when neither a token nor a signed-in zola.com tab is available the group answers that Zola needs your browser open.

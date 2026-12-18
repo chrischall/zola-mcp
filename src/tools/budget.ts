@@ -2,7 +2,8 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { ZolaClient } from '../client.js';
 import { MobileEnvelope, ToolResult, jsonResult } from '../types.js';
-import { briefLine, briefResult, briefViewParam, isBriefView } from '@chrischall/mcp-utils';
+import { briefLine, briefResult, briefViewParam, briefWindowParams, inBriefWindow, isBriefView } from '@chrischall/mcp-utils';
+import { type DayWindow, hasWindow } from './_window.js';
 import { familyMeta } from './hints.js';
 
 interface BudgetPayment {
@@ -54,6 +55,11 @@ function dollars(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;
 }
 
+/** An epoch-milliseconds instant's UTC calendar day, or null when absent/invalid. */
+function utcDay(ms: number | null | undefined): string | null {
+  return typeof ms === 'number' && Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 10) : null;
+}
+
 /**
  * The brief view: one line per scheduled payment — `item payment $amount —
  * due date — paid|due` — because a payment, not a budget line, is what falls
@@ -61,30 +67,40 @@ function dollars(cents: number): string {
  *
  * The due date is read as a UTC calendar date: Zola stores a due DAY, and
  * re-reading that instant in a US zone would show the day before.
+ *
+ * A range keeps the payments due in it. The unpaid ones it hides — due before
+ * it (so possibly overdue), or with no due date at all — are counted in notes.
  */
-/** An epoch-milliseconds instant's UTC calendar day, or null when absent/invalid. */
-function utcDay(ms: number | null | undefined): string | null {
-  return typeof ms === 'number' && Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 10) : null;
-}
-
-export function budgetBriefLines(budget: Budget): string[] {
-  return budget.taxonomy_nodes.flatMap((node) =>
+function budgetBrief(budget: Budget, { start, end }: DayWindow): ToolResult {
+  const payments = budget.taxonomy_nodes.flatMap((node) =>
     node.items.flatMap((item) =>
-      (item.payments ?? []).map((p) =>
-        briefLine({
-          title: `${item.title} ${String(p.payment_type ?? 'payment').toLowerCase()} ${dollars(p.amount_cents ?? 0)}`,
-          date: utcDay(p.due_at),
-          status: p.paid_at != null ? 'paid' : 'due',
-        }),
-      ),
+      (item.payments ?? []).map((p) => ({
+        title: `${item.title} ${String(p.payment_type ?? 'payment').toLowerCase()} ${dollars(p.amount_cents ?? 0)}`,
+        date: utcDay(p.due_at),
+        paid: p.paid_at != null,
+      })),
     ),
   );
+  const header: string[] = [];
+  if (start !== undefined || end !== undefined) {
+    const unpaid = payments.filter((p) => !p.paid);
+    const count = (n: number) => `${n} unpaid ${n === 1 ? 'payment' : 'payments'}`;
+    const earlier = unpaid.flatMap((p) => (p.date !== null && start !== undefined && p.date < start ? [p.date] : [])).sort();
+    if (earlier.length > 0) header.push(`${count(earlier.length)} due before ${start} (earliest ${earlier[0]}), not shown`);
+    const undated = unpaid.filter((p) => p.date === null).length;
+    if (undated > 0) header.push(`${count(undated)} with no due date, not shown`);
+  }
+  const lines = payments
+    .filter((p) => inBriefWindow(p.date, start, end))
+    .map((p) => briefLine({ title: p.title, date: p.date, status: p.paid ? 'paid' : 'due' }));
+  return briefResult(lines, { header });
 }
 
-export async function getBudget(client: ZolaClient, args: { view?: string } = {}): Promise<ToolResult> {
+export async function getBudget(client: ZolaClient, args: { view?: string } & DayWindow = {}): Promise<ToolResult> {
+  const ranged = hasWindow(args);
   const response = await client.requestMobile<MobileEnvelope<Budget>>('GET', '/v3/budgets');
   const budget = response.data;
-  if (isBriefView(args.view)) return briefResult(budgetBriefLines(budget));
+  if (isBriefView(args.view)) return budgetBrief(budget, args);
   const items = budget.taxonomy_nodes.flatMap((node) =>
     node.items.map((item) => ({
       uuid: item.uuid,
@@ -101,6 +117,8 @@ export async function getBudget(client: ZolaClient, args: { view?: string } = {}
     }))
   );
   const summary = {
+    // These are whole-budget totals with no due dates, so a range cannot narrow them.
+    ...(ranged ? { range_note: 'start/end were not applied: this is the whole budget. Use view "brief" for payments due in a range.' } : {}),
     budgeted_cents: budget.budgeted_cents,
     cost_cents: budget.cost_cents,
     paid_cents: budget.paid_cents,
@@ -137,12 +155,13 @@ export async function updateBudgetItem(client: ZolaClient, args: {
 
 export function registerBudgetTools(server: McpServer, client: ZolaClient): void {
   server.registerTool('get_budget', {
-    description: 'Get the wedding budget summary including total budgeted, actual cost, paid, and all budget items',
+    description: 'Get the wedding budget summary including total budgeted, actual cost, paid, and all budget items. With view "brief", start/end limit it to payments due in that range.',
     inputSchema: z.object({
-      view: briefViewParam(['full'], 'One line per scheduled vendor payment; the date is when it is due, status is paid or due.'),
+      ...briefWindowParams(),
+      view: briefViewParam(['full'], 'One line per scheduled vendor payment; the date is when it is due, status is paid or due. start/end apply to this view only; notes count the unpaid payments they hide (due earlier, or with no due date).'),
     }),
     annotations: { readOnlyHint: true, openWorldHint: true },
-    _meta: familyMeta('whats-due', { canonical: true, aliases: ['wedding budget', 'payments', 'deposit', 'vendor payments', 'balance due', 'what do we owe'] }),
+    _meta: familyMeta('whats-due', { canonical: true, when: { start: 'start', end: 'end' }, aliases: ['wedding budget', 'payments', 'deposit', 'vendor payments', 'balance due', 'what do we owe'] }),
   }, (args) => getBudget(client, args));
 
   server.registerTool('update_budget_item', {

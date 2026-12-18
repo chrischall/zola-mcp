@@ -4,8 +4,12 @@
  * `@chrischall/mcp-utils/mint`; the brief-view rung in `@chrischall/mcp-utils`.
  *
  * Zola holds ONE wedding per account, so there is no listable set of subjects
- * (no children, properties or systems) and no tool declares `subject`. None of
- * the canonical reads takes a date range, so none declares `when` either.
+ * (no children, properties or systems) and no tool declares `subject`.
+ *
+ * `list_events` and `get_budget` are ranged: their items have a day, so they
+ * take `start` / `end` and declare `when`. `list_inquiries` is standing: what's
+ * new means unread or latest, whatever the range, so it declares no `when`.
+ * `tests/mint-hints.test.ts` records the decision for each.
  */
 import { mintMeta } from '@chrischall/mcp-utils/mint';
 
