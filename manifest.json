@@ -149,7 +149,7 @@
     },
     {
       "name": "get_budget",
-      "description": "Get wedding budget summary with all items"
+      "description": "Get wedding budget summary with all items, or the vendor payments due in a date range"
     },
     {
       "name": "update_budget_item",
@@ -201,7 +201,7 @@
     },
     {
       "name": "list_events",
-      "description": "List all wedding events with RSVP counts"
+      "description": "List all wedding events with RSVP counts, or those in a date range"
     },
     {
       "name": "track_rsvps",

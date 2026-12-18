@@ -4,7 +4,7 @@
 // contract rules themselves are the shared kit's (`expectMintHintContract`);
 // this file keeps the repo's decisions: the intent table and the canonicals.
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { createTestHarness, expectMintHintContract, listRegisteredTools, mintHintReport } from '@chrischall/mcp-utils/test';
+import { createTestHarness, expectCanonicalReadContract, expectMintHintContract, listRegisteredTools, mintHintReport } from '@chrischall/mcp-utils/test';
 import { client } from '../src/client.js';
 import { TOOL_REGISTRARS } from '../src/tools/index.js';
 import { setupClientMocks } from './_fixtures.js';
@@ -25,9 +25,9 @@ async function withHarness<T>(fn: (h: Awaited<ReturnType<typeof createTestHarnes
 type Envelope = { untrusted_content: boolean; note: string; data: string[] };
 
 /** A brief answer: the fleet's untrusted-data envelope, minified, note first. */
-async function enveloped(name: string): Promise<Envelope> {
+async function enveloped(name: string, args: Record<string, unknown> = {}): Promise<Envelope> {
   const text = await withHarness(async (h) => {
-    const res = await h.client.callTool({ name, arguments: { view: 'brief' } });
+    const res = await h.client.callTool({ name, arguments: { ...args, view: 'brief' } });
     const content = (res as { content: { type: string; text: string }[] }).content;
     expect(content[0]!.type).toBe('text');
     return content[0]!.text;
@@ -41,8 +41,16 @@ async function enveloped(name: string): Promise<Envelope> {
 }
 
 /** The brief lines of a canonical read. */
-async function brief(name: string): Promise<string[]> {
-  return (await enveloped(name)).data;
+async function brief(name: string, args: Record<string, unknown> = {}): Promise<string[]> {
+  return (await enveloped(name, args)).data;
+}
+
+/** Any call's text and error flag, for the non-brief answers. */
+async function callText(name: string, args: Record<string, unknown>): Promise<{ text: string; isError: boolean }> {
+  return withHarness(async (h) => {
+    const res = (await h.client.callTool({ name, arguments: args })) as { content: { text: string }[]; isError?: boolean };
+    return { text: res.content[0]!.text, isError: res.isError === true };
+  });
 }
 
 const BRIEF_LINE = /^.+ — (\d{4}-\d{2}-\d{2}|no date) — .+$/;
@@ -76,6 +84,17 @@ describe('_meta.mint on the registered tools', () => {
       const mint = (t._meta as { mint?: { subject?: string } } | undefined)?.mint;
       expect(mint?.subject, t.name).toBeUndefined();
     }
+  });
+
+  it('records every canonical read as ranged or standing', async () => {
+    expectCanonicalReadContract(await registered(), {
+      // Scheduled payments, each with a due day.
+      get_budget: 'ranged',
+      // Wedding events, each with a start.
+      list_events: 'ranged',
+      // What's new means "unread or latest", whatever the window.
+      list_inquiries: 'standing',
+    });
   });
 
   it('every canonical read accepts view: brief', async () => {
@@ -223,5 +242,118 @@ describe('view: brief on the canonical reads', () => {
       return (res as { content: { text: string }[] }).content[0].text;
     });
     expect(JSON.parse(text)).toEqual([{ name: 'Ceremony' }]);
+  });
+});
+
+describe('start / end on the ranged canonical reads', () => {
+  const event = (name: string, start_at: string | null, timezone = 'America/New_York') => ({ name, start_at, timezone, collect_rsvps: false });
+  const mockEvents = (events: unknown[]) => setupClientMocks().mockResolvedValue({ data: [{ start_date: '2026-10-16', events }] } as never);
+  const EVENTS = [
+    event('Welcome Drinks', '2026-10-15T22:00:00Z'),
+    event('Rehearsal', '2026-10-16T22:00:00Z'),
+    // 03:00Z on the 18th is still the 17th in the event's own zone.
+    event('After Party', '2026-10-18T03:00:00Z', 'America/Los_Angeles'),
+    event('Brunch', '2026-10-18T15:00:00Z'),
+  ];
+
+  const payment = (payment_type: string, due_at: number | null, paid = false) => ({
+    uuid: payment_type, payment_type, amount_cents: 10000, due_at, paid_at: paid ? Date.UTC(2026, 0, 2) : null, remind_at: null,
+  });
+  const mockPayments = (payments: unknown[]) =>
+    setupClientMocks().mockResolvedValue({
+      data: {
+        budgeted_cents: 100, cost_cents: 100, paid_cents: 0, balance_due_cents: 100,
+        taxonomy_nodes: [{ title: 'Essential vendors', items: [{ uuid: 'b-1', title: 'Venue', item_type: 'VENUE', payments }] }],
+      },
+    } as never);
+
+  it('list_events: keeps the events whose printed day is in range, both ends included', async () => {
+    mockEvents(EVENTS);
+    expect(await brief('list_events', { start: '2026-10-16', end: '2026-10-17' })).toEqual([
+      'Rehearsal — 2026-10-16 — not collecting rsvps',
+      'After Party — 2026-10-17 — not collecting rsvps',
+    ]);
+  });
+
+  it('list_events: either end may be left open', async () => {
+    mockEvents(EVENTS);
+    expect((await brief('list_events', { start: '2026-10-18' })).map((l) => l.split(' — ')[0])).toEqual(['Brunch']);
+    expect((await brief('list_events', { end: '2026-10-15' })).map((l) => l.split(' — ')[0])).toEqual(['Welcome Drinks']);
+  });
+
+  it('list_events: counts the undated events in one note, even when nothing is in range', async () => {
+    mockEvents([...EVENTS, event('Toast', null), event('Send-off', null)]);
+    expect(await brief('list_events', { start: '2026-10-18', end: '2026-10-18' })).toEqual([
+      '-- 2 events with no date, not shown',
+      'Brunch — 2026-10-18 — not collecting rsvps',
+    ]);
+    mockEvents([event('Toast', null)]);
+    expect(await brief('list_events', { start: '2027-01-01' })).toEqual(['-- 1 event with no date, not shown', '-- none']);
+  });
+
+  it('list_events: the full view filters by the same day and keeps undated events', async () => {
+    mockEvents([...EVENTS, event('Toast', null)]);
+    const { text } = await callText('list_events', { start: '2026-10-17', end: '2026-10-17' });
+    expect((JSON.parse(text) as { name: string }[]).map((e) => e.name)).toEqual(['After Party', 'Toast']);
+  });
+
+  it('get_budget: keeps payments due in range, both ends included, in the stored day', async () => {
+    mockPayments([
+      payment('FIRST', Date.UTC(2026, 8, 1), true),
+      payment('SECOND', Date.UTC(2026, 8, 7)),
+      payment('THIRD', Date.UTC(2026, 8, 8)),
+    ]);
+    expect(await brief('get_budget', { start: '2026-09-01', end: '2026-09-07' })).toEqual([
+      'Venue first $100.00 — 2026-09-01 — paid',
+      'Venue second $100.00 — 2026-09-07 — due',
+    ]);
+  });
+
+  it('get_budget: notes unpaid payments the range hides, earlier or undated, and no paid ones', async () => {
+    mockPayments([
+      payment('A', Date.UTC(2026, 7, 20)),
+      payment('B', Date.UTC(2026, 7, 10)),
+      payment('C', Date.UTC(2026, 6, 1), true),
+      payment('D', null),
+      payment('E', null, true),
+      payment('F', Date.UTC(2026, 8, 3)),
+    ]);
+    expect(await brief('get_budget', { start: '2026-09-01', end: '2026-09-07' })).toEqual([
+      '-- 2 unpaid payments due before 2026-09-01 (earliest 2026-08-10), not shown',
+      '-- 1 unpaid payment with no due date, not shown',
+      'Venue f $100.00 — 2026-09-03 — due',
+    ]);
+    // No lower bound: the earlier ones are in range, so nothing is hidden before it.
+    expect(await brief('get_budget', { end: '2026-08-10' })).toEqual([
+      '-- 1 unpaid payment with no due date, not shown',
+      'Venue b $100.00 — 2026-08-10 — due',
+      'Venue c $100.00 — 2026-07-01 — paid',
+    ]);
+  });
+
+  it('get_budget: the full view has no due dates, so it says a range did not narrow it', async () => {
+    mockPayments([payment('A', Date.UTC(2026, 7, 20))]);
+    const plain = JSON.parse((await callText('get_budget', {})).text) as Record<string, unknown>;
+    const ranged = JSON.parse((await callText('get_budget', { start: '2026-09-01' })).text) as Record<string, unknown>;
+    expect(plain).not.toHaveProperty('range_note');
+    const { range_note, ...rest } = ranged;
+    expect(range_note).toMatch(/view "brief"/);
+    expect(rest).toEqual(plain);
+  });
+
+  it('with no dates, undated and past items are listed and no note is added', async () => {
+    mockEvents([...EVENTS, event('Toast', null)]);
+    expect(await brief('list_events')).toHaveLength(5);
+    mockPayments([payment('A', Date.UTC(2025, 0, 1)), payment('D', null)]);
+    expect(await brief('get_budget')).toEqual(['Venue a $100.00 — 2025-01-01 — due', 'Venue d $100.00 — no date — due']);
+  });
+
+  it.each(['list_events', 'get_budget'])('%s: refuses a reversed range or a malformed day before calling Zola', async (name) => {
+    const spy = mockEvents([]);
+    const reversed = await callText(name, { view: 'brief', start: '2026-09-07', end: '2026-09-01' });
+    expect(reversed.isError).toBe(true);
+    expect(reversed.text).toMatch(/start .*after end/);
+    expect((await callText(name, { view: 'brief', start: 'tomorrow' })).isError).toBe(true);
+    expect(spy).not.toHaveBeenCalled();
   });
 });

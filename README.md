@@ -185,7 +185,7 @@ The server-gated writes are `remove_guest`, `update_event`, `update_wedding_sett
 
 | Tool | What it does | Permission |
 |------|-------------|------------|
-| `get_budget` | Budget summary with all items | Auto |
+| `get_budget` | Budget summary with all items; `view: "brief"` with `start`/`end` lists the vendor payments due in a date range | Auto |
 | `update_budget_item` | Update cost or note | Host prompt |
 
 ### Guests
@@ -218,7 +218,7 @@ The server-gated writes are `remove_guest`, `update_event`, `update_wedding_sett
 
 | Tool | What it does | Permission |
 |------|-------------|------------|
-| `list_events` | All events with RSVP counts | Auto |
+| `list_events` | All events with RSVP counts, or those starting in a `start`/`end` date range | Auto |
 | `track_rsvps` | RSVP tracking per event | Auto |
 | `get_gift_tracker` | Gifts received, thank-you status | Auto |
 | `get_registry` | Registry items with per-item purchase state (`requested_qty`, `purchased_qty`, `marked_fulfilled`, `availability`, `inconsistent`); paged via `limit`/`offset` | Auto |
