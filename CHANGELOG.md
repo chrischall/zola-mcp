@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.1](https://github.com/chrischall/zola-mcp/compare/v2.3.0...v2.3.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **deps:** bump @modelcontextprotocol/server from 2.5.0 to 2.6.0 in the production-dependencies group ([#328](https://github.com/chrischall/zola-mcp/issues/328)) ([bea9021](https://github.com/chrischall/zola-mcp/commit/bea90219d3af7472a495982b2fb4ad76e02d43f1))
+
 ## [2.3.0](https://github.com/chrischall/zola-mcp/compare/v2.2.3...v2.3.0) (2026-12-18)
 
 
