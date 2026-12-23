@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.2](https://github.com/chrischall/zola-mcp/compare/v2.3.1...v2.3.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps:** bump @chrischall/mcp-utils to 3.17.1 ([#331](https://github.com/chrischall/zola-mcp/issues/331)) ([f725491](https://github.com/chrischall/zola-mcp/commit/f725491d8e22d7433e467239242e44e992a67a80))
+
 ## [2.3.1](https://github.com/chrischall/zola-mcp/compare/v2.3.0...v2.3.1) (2026-12-20)
 
 
