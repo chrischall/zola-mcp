@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.3.3](https://github.com/chrischall/zola-mcp/compare/v2.3.2...v2.3.3) (2026-12-31)
+
+
+### Bug Fixes
+
+* **deps:** bump @chrischall/mcp-utils to 3.17.2 and fetchproxy to 3.10.1 ([#336](https://github.com/chrischall/zola-mcp/issues/336)) ([e77d200](https://github.com/chrischall/zola-mcp/commit/e77d2002844b02941ebc46770210ddafffdb4ead))
+* **deps:** bump @fetchproxy/bootstrap from 3.9.0 to 3.10.0 in the production-dependencies group ([#334](https://github.com/chrischall/zola-mcp/issues/334)) ([fb3e1f5](https://github.com/chrischall/zola-mcp/commit/fb3e1f5609ebf627164e96186df8cd404884a6f2))
+
 ## [2.3.2](https://github.com/chrischall/zola-mcp/compare/v2.3.1...v2.3.2) (2026-12-23)
 
 
