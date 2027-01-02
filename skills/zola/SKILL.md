@@ -5,7 +5,7 @@ description: This skill should be used when the user asks about Zola wedding pla
 
 # zola-mcp
 
-MCP server for Zola — 77 tools for managing your entire wedding via the Zola mobile API.
+MCP server for Zola — 78 tools for managing your entire wedding via the Zola mobile API.
 
 <!-- fleet:setup -->
 ## Setup
@@ -74,6 +74,7 @@ Results that carry third-party text say so up front. Names, messages, titles, de
 ### Guests
 - `list_guests` — List all guest groups with stats — names, tier and RSVP state by default; `view: "full"` adds addresses, emails and phones
 - `add_guest` — Add a guest group (household) with optional partner, address and event invitations
+- `update_guest` — Update one guest's email, mobile phone or name (the primary guest unless `guest_id` is given)
 - `update_guest_address` — Update mailing address
 - `remove_guest` — Remove a guest group (with its RSVPs and seats)
 
@@ -164,14 +165,14 @@ Results that carry third-party text say so up front. Names, messages, titles, de
 <!-- fleet:context-groups -->
 ## In context groups
 
-Zola is a member of the **family** group (mcp-host context groups): 76 of 77 tools carry `_meta.mint`; `zola_healthcheck` carries none.
+Zola is a member of the **family** group (mcp-host context groups): 77 of 78 tools carry `_meta.mint`; `zola_healthcheck` carries none.
 
 - **Canonical read:** `get_budget` answers **what's due**.
 - **Canonical read:** `list_inquiries` answers **what's new**.
 - **Canonical read:** `list_events` answers **what's on**.
 - Every other hinted tool, by intent:
   - **lookup:** `list_vendors`, `search_vendors`, `list_guests`, `list_seating_charts`, `get_seating_chart`, `list_unseated_guests`, `get_inquiry_conversation`, `track_rsvps`, `get_gift_tracker`, `get_registry`, `get_wedding_dashboard`, `search_storefronts`, `get_storefront`, `list_favorites`, `list_pages`, `get_wedding_settings`, `list_faqs`, `list_home_sections`, `list_pois`, `list_travel_items`, `get_current_theme`, `get_website_customizations`, `search_themes`, `search_registry_products`, `reconcile_registry`, `list_card_projects`, `get_card_project`, `validate_card_project`, `get_card_project_guests`, `get_card_suite`, `search_card_catalog`, `list_favorite_card_suites`, `get_rsvp_page`
-  - **change:** `add_vendor`, `update_vendor`, `remove_vendor`, `update_budget_item`, `add_guest`, `update_guest_address`, `remove_guest`, `assign_seat`, `mark_inquiry_read`, `update_event`, `reorder_pages`, `update_page`, `update_wedding_settings`, `add_faq`, `update_faq`, `remove_faq`, `add_home_section`, `update_home_section`, `remove_home_section`, `add_poi`, `update_poi`, `remove_poi`, `add_travel_item`, `update_travel_item`, `remove_travel_item`, `update_current_theme`, `update_website_customization`, `add_registry_item`, `update_registry_item`, `remove_registry_item`, `create_card_project`, `swap_card_project_variation`, `set_card_project_guests`, `set_card_project_qrcode`, `set_event_guests`, `invite_guest_to_event`, `remove_event_invitation`
+  - **change:** `add_vendor`, `update_vendor`, `remove_vendor`, `update_budget_item`, `add_guest`, `update_guest`, `update_guest_address`, `remove_guest`, `assign_seat`, `mark_inquiry_read`, `update_event`, `reorder_pages`, `update_page`, `update_wedding_settings`, `add_faq`, `update_faq`, `remove_faq`, `add_home_section`, `update_home_section`, `remove_home_section`, `add_poi`, `update_poi`, `remove_poi`, `add_travel_item`, `update_travel_item`, `remove_travel_item`, `update_current_theme`, `update_website_customization`, `add_registry_item`, `update_registry_item`, `remove_registry_item`, `create_card_project`, `swap_card_project_variation`, `set_card_project_guests`, `set_card_project_qrcode`, `set_event_guests`, `invite_guest_to_event`, `remove_event_invitation`
   - **turn-on-off:** `set_page_hidden`
   - **other:** `preview_card_template`, `preview_qrcode`
 <!-- /fleet:context-groups -->

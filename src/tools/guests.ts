@@ -242,43 +242,47 @@ export async function addGuest(client: ZolaClient, args: AddGuestArgs): Promise<
   return jsonResult(created);
 }
 
-export async function updateGuestAddress(client: ZolaClient, args: {
-  guest_group_id: number;
-  address1?: string;
-  address2?: string;
-  city?: string;
-  state_province?: string;
-  postal_code?: string;
-  country_code?: string;
-}): Promise<ToolResult> {
-  const { weddingAccountId } = await client.getContext();
-  const dirResponse = await client.requestMobile<MobileEnvelope<DirectoryResponse>>(
+/** Read the directory and return one household from it, or undefined when it is not listed. */
+async function findGuestGroup(
+  client: ZolaClient,
+  weddingAccountId: number,
+  guestGroupId: number
+): Promise<GuestGroup | undefined> {
+  const response = await client.requestMobile<MobileEnvelope<DirectoryResponse>>(
     'POST',
     `/v3/guestlists/directory/wedding-accounts/${weddingAccountId}`,
     { sort_by_name_asc: true }
   );
-  const group = dirResponse.data.guest_groups.find(
-    (g) => g.guest_group_id === args.guest_group_id
-  );
+  return response.data.guest_groups.find((g) => g.guest_group_id === guestGroupId);
+}
+
+/** {@link findGuestGroup}, throwing when the household is not listed. */
+async function requireGuestGroup(
+  client: ZolaClient,
+  weddingAccountId: number,
+  guestGroupId: number
+): Promise<GuestGroup> {
+  const group = await findGuestGroup(client, weddingAccountId, guestGroupId);
   if (!group) {
-    throw new Error(`Guest group with ID ${args.guest_group_id} not found`);
+    throw new Error(`Guest group with ID ${guestGroupId} not found`);
   }
+  return group;
+}
 
-  // Full read-modify-write through the verified bulk/directory endpoint
-  // (docs/zola-api-quirks.md §5). Crucially, preserve each guest's existing
-  // event_invitations — blanking them here would wipe the group's invitations.
-  const updatedGuests = group.guests.map((guest) => ({
-    ...guest,
-    address1: args.address1 ?? guest.address1 ?? '',
-    address2: args.address2 !== undefined ? args.address2 : guest.address2 ?? '',
-    city: args.city ?? guest.city ?? '',
-    state_province: args.state_province ?? guest.state_province ?? '',
-    postal_code: args.postal_code ?? guest.postal_code ?? '',
-    country_code: args.country_code ?? guest.country_code ?? 'US',
-    event_invitations: guest.event_invitations ?? [],
-    tags: guest.tags ?? [],
-  }));
-
+/**
+ * Write one household back with `edit` applied to each guest, through the
+ * verified bulk/directory endpoint (docs/zola-api-quirks.md §5).
+ *
+ * The PUT replaces full state, so the group and every guest go back as read.
+ * Crucially that includes each guest's event_invitations — blanking them here
+ * would wipe the group's invitations.
+ */
+async function putGuestGroup(
+  client: ZolaClient,
+  weddingAccountId: number,
+  group: GuestGroup,
+  edit: (guest: DirectoryGuest) => Partial<DirectoryGuest>
+): Promise<MobileEnvelope<unknown>> {
   const body = {
     updated_guest_groups: [
       {
@@ -294,17 +298,113 @@ export async function updateGuestAddress(client: ZolaClient, args: {
         thank_you_note_status: group.thank_you_note_status ?? 'NOT_STARTED',
         rsvp_question_answers: group.rsvp_question_answers ?? [],
         gift_count: group.gift_count ?? 0,
-        guests: updatedGuests,
+        guests: group.guests.map((guest) => ({
+          ...guest,
+          ...edit(guest),
+          event_invitations: guest.event_invitations ?? [],
+          tags: guest.tags ?? [],
+        })),
       },
     ],
   };
-
-  const result = await client.requestMobile<MobileEnvelope<unknown>>(
+  return client.requestMobile<MobileEnvelope<unknown>>(
     'PUT',
     `/v3/guestlists/groups/wedding-accounts/${weddingAccountId}/bulk/directory`,
     body
   );
+}
+
+export async function updateGuestAddress(client: ZolaClient, args: {
+  guest_group_id: number;
+  address1?: string;
+  address2?: string;
+  city?: string;
+  state_province?: string;
+  postal_code?: string;
+  country_code?: string;
+}): Promise<ToolResult> {
+  const { weddingAccountId } = await client.getContext();
+  const group = await requireGuestGroup(client, weddingAccountId, args.guest_group_id);
+  const result = await putGuestGroup(client, weddingAccountId, group, (guest) => ({
+    address1: args.address1 ?? guest.address1 ?? '',
+    address2: args.address2 !== undefined ? args.address2 : guest.address2 ?? '',
+    city: args.city ?? guest.city ?? '',
+    state_province: args.state_province ?? guest.state_province ?? '',
+    postal_code: args.postal_code ?? guest.postal_code ?? '',
+    country_code: args.country_code ?? guest.country_code ?? 'US',
+  }));
   return jsonResult(result.data);
+}
+
+/** `update_guest` inputs and the directory field each one writes. */
+const GUEST_FIELDS = {
+  email: 'email_address',
+  phone: 'mobile_phone',
+  first_name: 'first_name',
+  last_name: 'family_name',
+} as const;
+type GuestField = keyof typeof GUEST_FIELDS;
+
+const digitsOf = (value: unknown) => String(value ?? '').replace(/\D/g, '');
+
+/** Whether the stored value is the one asked for. Phones compare by digits: Zola stores whatever format it is given. */
+function fieldMatches(field: GuestField, stored: unknown, wanted: string): boolean {
+  return field === 'phone' ? digitsOf(stored) === digitsOf(wanted) : stored === wanted;
+}
+
+export async function updateGuest(
+  client: ZolaClient,
+  args: { guest_group_id: number; guest_id?: number } & Partial<Record<GuestField, string>>
+): Promise<ToolResult> {
+  const changes: Array<{ field: GuestField; value: string }> = [];
+  for (const field of Object.keys(GUEST_FIELDS) as GuestField[]) {
+    const value = args[field]?.trim();
+    if (value === undefined) continue;
+    if (!value) throw new Error(`${field} must not be blank; omit it to leave the stored value as it is`);
+    // Without digits the by-digits check below would accept any unset phone.
+    if (field === 'phone' && !digitsOf(value)) throw new Error('phone must contain digits');
+    changes.push({ field, value });
+  }
+  if (changes.length === 0) {
+    throw new Error(`Provide at least one of ${Object.keys(GUEST_FIELDS).join(', ')}`);
+  }
+
+  const { weddingAccountId } = await client.getContext();
+  const group = await requireGuestGroup(client, weddingAccountId, args.guest_group_id);
+  const target = group.guests.find((g) =>
+    args.guest_id === undefined ? g.relationship_type === 'PRIMARY' : g.guest_id === args.guest_id
+  );
+  if (!target) {
+    throw new Error(
+      args.guest_id === undefined
+        ? `Guest group ${args.guest_group_id} has no PRIMARY guest; pass guest_id`
+        : `Guest with ID ${args.guest_id} is not in guest group ${args.guest_group_id}`
+    );
+  }
+
+  const edits = Object.fromEntries(changes.map(({ field, value }) => [GUEST_FIELDS[field], value]));
+  await putGuestGroup(client, weddingAccountId, group, (guest) => (guest.guest_id === target.guest_id ? edits : {}));
+
+  // A 2xx is not proof of the write (see addGuest), so read it back. The error
+  // names fields, never stored values: those are a third party's contact details.
+  const stored = (await findGuestGroup(client, weddingAccountId, args.guest_group_id))?.guests.find(
+    (g) => g.guest_id === target.guest_id
+  );
+  const unsaved = changes.filter(({ field, value }) => !fieldMatches(field, stored?.[GUEST_FIELDS[field]], value));
+  if (!stored || unsaved.length > 0) {
+    throw new Error(
+      `Zola accepted the update but did not save ${unsaved.map(({ field }) => field).join(', ')} for guest ` +
+        `${target.guest_id}: reading the guest list back does not show the requested value. ` +
+        'Check the guest with list_guests view:"full".'
+    );
+  }
+
+  return jsonResult({
+    guest_group_id: group.guest_group_id,
+    guest_id: stored.guest_id,
+    name: guestName(stored),
+    updated_fields: changes.map(({ field }) => field),
+  });
 }
 
 export async function removeGuest(
@@ -316,15 +416,7 @@ export async function removeGuest(
   // Read the household first: the preview names who is about to be deleted,
   // and the token binds to the household as it was read, so a group edited in
   // the meantime is refused rather than deleted blind.
-  const dirResponse = await client.requestMobile<MobileEnvelope<DirectoryResponse>>(
-    'POST',
-    `/v3/guestlists/directory/wedding-accounts/${weddingAccountId}`,
-    { sort_by_name_asc: true }
-  );
-  const group = dirResponse.data.guest_groups.find((g) => g.guest_group_id === args.guest_group_id);
-  if (!group) {
-    throw new Error(`Guest group with ID ${args.guest_group_id} not found`);
-  }
+  const group = await requireGuestGroup(client, weddingAccountId, args.guest_group_id);
 
   const path = `/v3/guestlists/groups/wedding-accounts/${weddingAccountId}/delete`;
   const body = { wedding_account_id: weddingAccountId, guest_group_ids: [args.guest_group_id] };
@@ -402,8 +494,28 @@ export function registerGuestTools(server: McpServer, client: ZolaClient): void 
     _meta: familyMeta('change', { aliases: ['add a guest'] }),
   }, (args) => addGuest(client, args));
 
+  server.registerTool('update_guest', {
+    description:
+      'Update the email, mobile phone or name of one guest already on the guest list. Edits the household\'s primary ' +
+      'guest unless guest_id names another person in it. Omitted fields, the other guests, the address, event ' +
+      'invitations and tags stay as they are; a field cannot be cleared here. Reads the guest back and fails if Zola ' +
+      'did not save the change. For the mailing address use update_guest_address.',
+    inputSchema: z.object({
+      guest_group_id: z.number().describe('Guest group ID from list_guests'),
+      guest_id: z.number().optional().describe(
+        'Which person in the household, from list_guests (default: the PRIMARY guest)'
+      ),
+      email: z.string().optional().describe('New email address'),
+      phone: z.string().optional().describe('New mobile phone'),
+      first_name: z.string().optional().describe('New first name'),
+      last_name: z.string().optional().describe('New last (family) name'),
+    }),
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    _meta: familyMeta('change'),
+  }, (args) => updateGuest(client, args));
+
   server.registerTool('update_guest_address', {
-    description: "Update a guest group's mailing address",
+    description: "Update a guest group's mailing address. For a guest's email, phone or name use update_guest.",
     inputSchema: z.object({
       guest_group_id: z.number().describe('Guest group ID from list_guests'),
       address1: z.string().optional(),

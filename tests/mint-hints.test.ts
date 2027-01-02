@@ -64,7 +64,7 @@ afterEach(() => {
 describe('_meta.mint on the registered tools', () => {
   it('meets the context-groups contract: domain family on every tool but the healthcheck', async () => {
     const tools = await registered();
-    expect(tools.length).toBeGreaterThanOrEqual(77);
+    expect(tools.length).toBeGreaterThanOrEqual(78);
     expectMintHintContract(tools, { prefix: 'zola', domain: 'family' });
   });
 

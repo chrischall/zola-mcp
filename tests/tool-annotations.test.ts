@@ -29,7 +29,7 @@ const isWrite = (a: Ann | undefined) => a?.readOnlyHint !== true;
 
 describe('tool annotations', () => {
   it('covers the full served surface (guards against a registrar going missing)', () => {
-    expect(listed.length).toBeGreaterThanOrEqual(77);
+    expect(listed.length).toBeGreaterThanOrEqual(78);
   });
 
   it('meets the fleet annotation rules', () => {
@@ -94,6 +94,7 @@ describe('tool annotations', () => {
       'update_current_theme',
       'update_event',
       'update_faq',
+      'update_guest',
       'update_guest_address',
       'update_home_section',
       'update_page',

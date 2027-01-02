@@ -1,7 +1,7 @@
 import { textOf } from '@chrischall/mcp-utils/test';
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { client } from '../src/client.js';
-import { listGuests, addGuest, updateGuestAddress, removeGuest } from '../src/tools/guests.js';
+import { listGuests, addGuest, updateGuest, updateGuestAddress, removeGuest } from '../src/tools/guests.js';
 import { setupClientMocks } from './_fixtures.js';
 import { confirmed } from './_confirm-helpers.js';
 
@@ -364,6 +364,185 @@ describe('guest tools (mobile API)', () => {
     await expect(updateGuestAddress(client, { guest_group_id: 999 })).rejects.toThrow(
       'Guest group with ID 999 not found'
     );
+  });
+
+  describe('updateGuest', () => {
+    const BULK = '/v3/guestlists/groups/wedding-accounts/1000001/bulk/directory';
+
+    type Guest = Record<string, unknown>;
+    type Household = { guests: Guest[]; [k: string]: unknown };
+
+    /** A two-person household with contact details, distinct invitations and tags. */
+    function household() {
+      const directory = structuredClone(MOCK_DIRECTORY) as unknown as { data: { guest_groups: Household[] } };
+      directory.data.guest_groups[0].guests = [
+        {
+          ...structuredClone(MOCK_GUEST),
+          email_address: 'pat@example.com',
+          mobile_phone: '555-0100',
+          home_phone: '555-0109',
+          address2: null,
+          tags: [{ id: 1, name: 'Shuttle' }],
+        },
+        {
+          ...structuredClone(MOCK_GUEST),
+          guest_id: 4000002,
+          relationship_type: 'PARTNER',
+          first_name: 'Sam',
+          address2: null,
+          event_invitations: [
+            { id: 222, event_id: 2000001, meal_option_id: 7, rsvp_type: 'ATTENDING', rsvp_at: '2026-11-01' },
+          ],
+          tags: [{ id: 2, name: 'Vegetarian' }],
+        },
+      ];
+      return directory;
+    }
+
+    /**
+     * A fake Zola: the directory read serves `directory`, and the bulk PUT
+     * replaces the household in it, passed through `store` so a test can say
+     * what Zola kept.
+     */
+    function serve(
+      directory: ReturnType<typeof household>,
+      store: (written: Household, before: Household) => Household | null = (written) => written
+    ) {
+      reqSpy.mockImplementation((async (method: string, _path: string, body: unknown) => {
+        if (method === 'PUT') {
+          const [written] = (body as { updated_guest_groups: Household[] }).updated_guest_groups;
+          const kept = store(structuredClone(written), directory.data.guest_groups[0]);
+          directory.data.guest_groups = kept ? [kept] : [];
+          return { data: {} };
+        }
+        return structuredClone(directory);
+      }) as never);
+    }
+
+    const puts = () => reqSpy.mock.calls.filter(([method]) => method === 'PUT');
+    const written = () => (puts()[0][2] as { updated_guest_groups: Household[] }).updated_guest_groups[0];
+
+    it('updates email and phone on the primary guest by default', async () => {
+      const directory = household();
+      directory.data.guest_groups[0].guests.reverse(); // found by relationship, not position
+      serve(directory);
+
+      const result = await updateGuest(client, {
+        guest_group_id: 3000001,
+        email: ' new@example.com ',
+        phone: ' 555-0142 ',
+      });
+
+      expect(puts()).toHaveLength(1);
+      expect(puts()[0][1]).toBe(BULK);
+      const [partner, primary] = written().guests;
+      expect(primary).toMatchObject({ guest_id: 4000001, email_address: 'new@example.com', mobile_phone: '555-0142' });
+      expect(partner).toMatchObject({ guest_id: 4000002, email_address: null, mobile_phone: null });
+      // Small on purpose: no address, no other guest, no contact values.
+      expect(JSON.parse(textOf(result))).toEqual({
+        guest_group_id: 3000001,
+        guest_id: 4000001,
+        name: 'Pat Morgan',
+        updated_fields: ['email', 'phone'],
+      });
+    });
+
+    it('guest_id targets the partner and leaves the primary untouched', async () => {
+      const before = household().data.guest_groups[0];
+      serve(household());
+
+      const result = await updateGuest(client, {
+        guest_group_id: 3000001,
+        guest_id: 4000002,
+        first_name: 'Samantha',
+        last_name: 'Lee',
+      });
+
+      const [primary, partner] = written().guests;
+      expect(primary).toEqual(before.guests[0]);
+      expect(partner).toEqual({ ...before.guests[1], first_name: 'Samantha', family_name: 'Lee' });
+      expect(JSON.parse(textOf(result))).toEqual({
+        guest_group_id: 3000001,
+        guest_id: 4000002,
+        name: 'Samantha Lee',
+        updated_fields: ['first_name', 'last_name'],
+      });
+    });
+
+    it('sends every other field of every guest back as read (address, event_invitations, tags)', async () => {
+      const before = household().data.guest_groups[0];
+      serve(household());
+
+      await updateGuest(client, { guest_group_id: 3000001, phone: '555-0142' });
+
+      const { guests, gift_group, ...group } = written();
+      const { guests: beforeGuests, gift_group: _null, ...beforeGroup } = before;
+      expect(guests).toEqual([{ ...beforeGuests[0], mobile_phone: '555-0142' }, beforeGuests[1]]);
+      expect(group).toEqual(beforeGroup);
+      expect(gift_group).toEqual({ gift_count: 0, modules: [], gift_groups: [], guest_group_uuid: '' });
+    });
+
+    it.each([
+      ['no editable field', { guest_group_id: 3000001, guest_id: 4000001 }, /at least one of email, phone, first_name, last_name/],
+      ['a blank email', { guest_group_id: 3000001, email: '   ' }, /email must not be blank/],
+      ['a blank field beside a valid one', { guest_group_id: 3000001, email: 'new@example.com', last_name: '' }, /last_name must not be blank/],
+      ['a phone with no digits', { guest_group_id: 3000001, phone: 'n/a' }, /phone must contain digits/],
+      ['an unknown group', { guest_group_id: 999, email: 'new@example.com' }, /Guest group with ID 999 not found/],
+      ['a guest_id outside the group', { guest_group_id: 3000001, guest_id: 4999999, email: 'new@example.com' }, /Guest with ID 4999999 is not in guest group 3000001/],
+    ])('rejects %s without writing', async (_label, args, message) => {
+      serve(household());
+
+      await expect(updateGuest(client, args)).rejects.toThrow(message);
+      expect(puts()).toHaveLength(0);
+    });
+
+    it('rejects a household with no PRIMARY guest without writing', async () => {
+      const directory = household();
+      directory.data.guest_groups[0].guests.shift();
+      serve(directory);
+
+      await expect(updateGuest(client, { guest_group_id: 3000001, email: 'new@example.com' })).rejects.toThrow(
+        /no PRIMARY guest.*guest_id/
+      );
+      expect(puts()).toHaveLength(0);
+    });
+
+    it('throws when the re-read shows a value did not persist, naming only that field', async () => {
+      serve(household(), (after, before) => {
+        after.guests[0].email_address = before.guests[0].email_address;
+        return after;
+      });
+
+      const error = await updateGuest(client, {
+        guest_group_id: 3000001,
+        email: 'new@example.com',
+        phone: '555-0142',
+      }).catch((e: unknown) => e as Error);
+
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toMatch(/did not save email for guest 4000001/);
+      expect((error as Error).message).not.toContain('@example.com');
+      expect(puts()).toHaveLength(1);
+    });
+
+    it('throws when the household is gone from the re-read', async () => {
+      serve(household(), () => null);
+
+      await expect(updateGuest(client, { guest_group_id: 3000001, email: 'new@example.com' })).rejects.toThrow(
+        /did not save email/
+      );
+    });
+
+    it('counts a phone that comes back in another format as persisted', async () => {
+      serve(household(), (after) => {
+        after.guests[0].mobile_phone = '(555) 555-0142';
+        return after;
+      });
+
+      const result = await updateGuest(client, { guest_group_id: 3000001, phone: '555.555.0142' });
+
+      expect(JSON.parse(textOf(result)).updated_fields).toEqual(['phone']);
+    });
   });
 
   it('removeGuest: PUTs to delete endpoint with guest_group_ids', async () => {
