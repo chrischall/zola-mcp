@@ -116,7 +116,7 @@ describe('view: brief on the canonical reads', () => {
           start_date: '2026-10-17',
           events: [
             { name: 'Ceremony', start_at: '2026-10-17T18:30:00Z', timezone: 'America/New_York', collect_rsvps: true, num_guests_attending: 12, num_guests_declined: 3, num_guests_not_responded: 5 },
-            // 01:30Z on the 18th is the evening of the 17th where the event is.
+            // Zola writes local time with a Z: this is 1:30 AM on the 18th at the venue.
             { name: 'After Party', start_at: '2026-10-18T01:30:00Z', timezone: 'America/Los_Angeles', collect_rsvps: false },
             { name: 'Welcome Drinks', start_at: null, collect_rsvps: false, num_guests_attending: 0, num_guests_declined: 0, num_guests_not_responded: 0 },
             { name: 'X'.repeat(200), start_at: '2026-10-18T10:00:00Z', collect_rsvps: true, num_guests_attending: 1, num_guests_declined: 0, num_guests_not_responded: 0 },
@@ -127,12 +127,27 @@ describe('view: brief on the canonical reads', () => {
     const lines = await brief('list_events');
     expect(lines).toHaveLength(4);
     expect(lines[0]).toBe('Ceremony — 2026-10-17 — 12 attending, 3 declined, 5 no reply');
-    expect(lines[1]).toBe('After Party — 2026-10-17 — not collecting rsvps');
+    expect(lines[1]).toBe('After Party — 2026-10-18 — not collecting rsvps');
     expect(lines[2]).toBe('Welcome Drinks — no date — not collecting rsvps');
     for (const l of lines) {
       expect(l.length, l).toBeLessThanOrEqual(120);
       expect(l).toMatch(BRIEF_LINE);
     }
+  });
+
+  it('list_events: keeps the RSVP counts of an event that has closed its RSVPs', async () => {
+    const closed = (name: string, counts: [number, number, number]) => ({
+      name, start_at: '2026-10-17T18:30:00Z', collect_rsvps: false,
+      num_guests_attending: counts[0], num_guests_declined: counts[1], num_guests_not_responded: counts[2],
+    });
+    setupClientMocks().mockResolvedValueOnce({
+      data: [{ start_date: '2026-10-17', events: [closed('Reception', [12, 3, 5]), closed('All Declined', [0, 2, 0]), closed('Never Asked', [0, 0, 5])] }],
+    } as never);
+    expect(await brief('list_events')).toEqual([
+      'Reception — 2026-10-17 — 12 attending, 3 declined, 5 no reply (rsvps closed)',
+      'All Declined — 2026-10-17 — 0 attending, 2 declined, 0 no reply (rsvps closed)',
+      'Never Asked — 2026-10-17 — not collecting rsvps',
+    ]);
   });
 
   it('list_inquiries: one line per vendor inquiry, "vendor — last update — read state"', async () => {
@@ -251,8 +266,8 @@ describe('start / end on the ranged canonical reads', () => {
   const EVENTS = [
     event('Welcome Drinks', '2026-10-15T22:00:00Z'),
     event('Rehearsal', '2026-10-16T22:00:00Z'),
-    // 03:00Z on the 18th is still the 17th in the event's own zone.
-    event('After Party', '2026-10-18T03:00:00Z', 'America/Los_Angeles'),
+    // Late evening: read as UTC in a zone ahead of it, this would be the 18th.
+    event('After Party', '2026-10-17T23:00:00Z', 'Europe/Stockholm'),
     event('Brunch', '2026-10-18T15:00:00Z'),
   ];
 

@@ -79,25 +79,27 @@ import {
   briefWindowParams,
   inBriefWindow,
   isBriefView,
-  isValidTimeZone,
 } from '@chrischall/mcp-utils';
 import { type DayWindow, hasWindow } from './_window.js';
 import { familyMeta } from './hints.js';
 
 /**
- * The start's calendar day in the event's own zone (Zola stores one per
- * event), falling back to the user's zone when it is missing or unknown.
+ * The start's calendar day at the venue. Zola writes the local wall-clock time
+ * with a `Z` (7 PM is `19:00:00Z` whatever the zone), so the day is read as
+ * written; converting it to `timezone` would shift it (docs/zola-api-quirks.md §8).
  */
 function eventDay(e: Partial<WeddingEvent>): string {
-  const timeZone = typeof e.timezone === 'string' && isValidTimeZone(e.timezone) ? e.timezone : undefined;
-  return briefDate(e.start_at, timeZone ? { timeZone } : {});
+  return briefDate(e.start_at, { timeZone: 'UTC' });
 }
 
 /** One brief line per event: `name — start date — RSVP counts`. */
 export function eventBriefLine(e: Partial<WeddingEvent>): string {
-  const status = e.collect_rsvps
-    ? `${e.num_guests_attending ?? 0} attending, ${e.num_guests_declined ?? 0} declined, ${e.num_guests_not_responded ?? 0} no reply`
-    : 'not collecting rsvps';
+  const attending = e.num_guests_attending ?? 0;
+  const declined = e.num_guests_declined ?? 0;
+  const counts = `${attending} attending, ${declined} declined, ${e.num_guests_not_responded ?? 0} no reply`;
+  // Couples close RSVPs before the day; the replies already in still matter.
+  const closed = attending + declined > 0 ? `${counts} (rsvps closed)` : 'not collecting rsvps';
+  const status = e.collect_rsvps ? counts : closed;
   return briefLine({ title: e.name, date: eventDay(e), status });
 }
 
@@ -324,17 +326,17 @@ export async function updateEvent(client: ZolaClient, args: {
 
 export function registerEventTools(server: McpServer, client: ZolaClient): void {
   server.registerTool('list_events', {
-    description: 'List all wedding events (ceremony, reception, rehearsal dinner, etc.) with RSVP counts, or only those starting in a start/end date range',
+    description: 'List all wedding events (ceremony, reception, rehearsal dinner, etc.) with RSVP counts, or only those starting in a start/end date range. start_at and end_at are local time at the venue despite the trailing Z; do not convert them.',
     inputSchema: z.object({
       ...briefWindowParams(),
-      view: briefViewParam(['full'], "The date is the start, in the event's zone; status is the RSVP counts. With start/end, an event with no date is counted in a note here and kept in \"full\"."),
+      view: briefViewParam(['full'], "The date is the start, at the venue; status is the RSVP counts. With start/end, an event with no date is counted in a note here and kept in \"full\"."),
     }),
     annotations: { readOnlyHint: true, openWorldHint: true },
     _meta: familyMeta('whats-on', { canonical: true, when: { start: 'start', end: 'end' }, aliases: ['wedding', 'wedding events', 'ceremony', 'reception', 'rehearsal dinner', 'wedding schedule'] }),
   }, (args) => listEvents(client, args));
 
   server.registerTool('track_rsvps', {
-    description: 'Get RSVP tracking summary per event (attending, declined, not responded)',
+    description: 'Get RSVP tracking summary per event (attending, declined, not responded). event_start_date is local time at the venue despite the trailing Z.',
     annotations: { readOnlyHint: true, openWorldHint: true },
     _meta: familyMeta('lookup', { aliases: ['rsvps', 'who is coming', 'headcount'] }),
   }, () => trackRsvps(client));
@@ -363,8 +365,8 @@ export function registerEventTools(server: McpServer, client: ZolaClient): void 
     inputSchema: z.object({
       event_id: z.number().describe('Event entity ID from list_events'),
       name: z.string().optional().describe('Event name'),
-      start_at: z.string().optional().describe('Start time ISO 8601 (e.g. 2026-10-17T18:30:00Z)'),
-      end_at: z.string().optional().describe('End time ISO 8601'),
+      start_at: z.string().optional().describe('Start time. Local time at the venue, written with a trailing Z, not UTC (e.g. 2026-10-17T18:30:00Z for 6:30 PM)'),
+      end_at: z.string().optional().describe('End time. Local time at the venue, written with a trailing Z, not UTC'),
       venue_name: z.string().optional().describe('Venue name'),
       address1: z.string().optional().describe('Street address'),
       city: z.string().optional(),
