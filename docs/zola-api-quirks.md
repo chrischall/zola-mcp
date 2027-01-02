@@ -273,6 +273,18 @@ and a nested `guest` that holds the `uuid` `PUT /v3/seating-charts/seats` takes.
 
 ---
 
+## 8. Event times are local times marked as UTC (mobile-api)
+
+An event's `start_at` and `end_at` (and `event_start_date` in track-rsvps) end
+in `Z` but hold the wall-clock time at the venue. Checked against the iOS app
+(Jan 2027): `19:00:00Z` shows as 7 PM and `16:30:00Z` as 4:30 PM, on events whose
+`timezone` is `America/New_York`. Do not convert them, and write them the same way.
+
+`timezone` is no guide to the venue either: it was `America/New_York` on every
+event, including ones in other time zones.
+
+---
+
 ## Adding web-api support (future work)
 
 To make `header_color` and `nav_font_color` writable through this MCP:
