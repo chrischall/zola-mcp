@@ -255,6 +255,24 @@ response without `data.guest_group_id` as a failure.
 
 ---
 
+## 7. Seating data is only on the seating chart (mobile-api)
+
+Guests in the directory (`POST /v3/guestlists/directory/wedding-accounts/{id}`)
+have no `uuid` and no `seating_chart_seat`. Seating a guest changes nothing in
+that response (live, Jan 2027), so it cannot answer "who is unseated".
+
+`GET /v3/seating-charts/{uuid}` can. Its `data.guest_list.guest_groups[].guests[]`
+lists every guest on the chart, each with `seat_uuid`, `table_uuid`, `rsvp_type`
+and a nested `guest` that holds the `uuid` `PUT /v3/seating-charts/seats` takes.
+
+- Read RSVPs from `rsvp_type`. The nested `guest.rsvp` said `NO_RESPONSE` for
+  guests who had replied.
+- The nested `guest` also holds `email_address` and `phone_number`, so the tools
+  drop it unless asked for `view: "full"`.
+- The chart can hold fewer guests than the directory: it covers one event.
+
+---
+
 ## Adding web-api support (future work)
 
 To make `header_color` and `nav_font_color` writable through this MCP:

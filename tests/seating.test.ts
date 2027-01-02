@@ -54,46 +54,61 @@ const MOCK_CHART = {
   objects: [],
 };
 
-// The live directory returns a FLAT guest shape — fields sit directly on each
-// guest, no `{ guest: {...} }` wrapper (docs/zola-api-quirks.md §5).
-const MOCK_DIRECTORY = {
-  data: {
-    num_invited_guests: 10,
-    guest_groups: [
-      {
-        guest_group_id: 3000001,
-        guests: [
-          {
-            guest_id: 4000001,
-            uuid: 'guest-uuid-1',
-            first_name: 'Pat',
-            family_name: 'Morgan',
-            relationship_type: 'PRIMARY',
-            rsvp: 'NO_RESPONSE',
-            seating_chart_seat: { seat_uuid: 'seat-uuid-2', table_name: 'Table 1' },
-          },
-          {
-            guest_id: 4000002,
-            uuid: 'guest-uuid-2',
-            first_name: 'Sam',
-            family_name: 'Morgan',
-            relationship_type: 'PARTNER',
-            rsvp: 'NO_RESPONSE',
-            seating_chart_seat: null,
-          },
-          {
-            // No seating_chart_seat key at all — also unseated.
-            guest_id: 4000003,
-            uuid: 'guest-uuid-3',
-            first_name: 'Robin',
-            family_name: 'Example',
-            relationship_type: 'CHILD',
-            rsvp: 'ATTENDING',
-          },
-        ],
-      },
-    ],
+// The live GET /v3/seating-charts/{uuid} answer: an envelope whose `guest_list`
+// holds every guest on the chart, contact details included.
+const chartGuest = (n: number, extra: Record<string, unknown> = {}) => ({
+  guest: {
+    guest_id: 4000000 + n,
+    uuid: `guest-uuid-${n}`,
+    wedding_account_id: 1000001,
+    guest_group_id: 3000001,
+    relationship_type: 'PARTNER',
+    first_name: 'Sam',
+    family_name: 'Morgan',
+    rsvp: 'NO_RESPONSE',
+    email_address: 'sam@example.com',
+    phone_number: '555-0100',
   },
+  rsvp_type: 'ATTENDING',
+  display_name: 'Sam Morgan',
+  secondary_display_name: "Pat Morgan's +1",
+  table_uuid: null,
+  seat_uuid: null,
+  tag: null,
+  ...extra,
+});
+
+const MOCK_LIVE_CHART = {
+  status: 'success',
+  data: {
+    ...MOCK_CHART,
+    event_name: 'Reception',
+    objects: [{ uuid: 'object-uuid-1', type: 'DANCE_FLOOR' }],
+    guest_list: {
+      guest_groups: [
+        {
+          guest_group_id: 3000001,
+          guest_affiliation: 'PRIMARY_FRIEND',
+          guests: [
+            // Seated according to the table's seat, though its own seat_uuid is null.
+            chartGuest(1, { display_name: 'Pat Morgan' }),
+            chartGuest(2),
+            // Seated according to its own seat_uuid.
+            chartGuest(3, { display_name: 'Robin Example', seat_uuid: 'seat-uuid-9', table_uuid: 'table-uuid-1' }),
+          ],
+        },
+      ],
+    },
+  },
+};
+
+const UNSEATED_SAM = {
+  guest_uuid: 'guest-uuid-2',
+  guest_group_id: 3000001,
+  name: 'Sam Morgan',
+  secondary_name: "Pat Morgan's +1",
+  relationship_type: 'PARTNER',
+  rsvp: 'ATTENDING',
 };
 
 describe('seating tools', () => {
@@ -130,29 +145,67 @@ describe('seating tools', () => {
     expect(parsed.tables[0].seats[1].occupant.display_name).toBe('Pat Morgan');
   });
 
-  it('listUnseatedGuests: filters directory to guests with null seating_chart_seat', async () => {
-    reqSpy.mockResolvedValueOnce(MOCK_DIRECTORY as never);
+  it('getSeatingChart: leaves out emails and phone numbers by default', async () => {
+    reqSpy.mockResolvedValueOnce(MOCK_LIVE_CHART as never);
+    const text = textOf(await getSeatingChart(client, { uuid: 'chart-uuid-1' }));
+    for (const leaked of ['sam@example.com', '555-0100', 'email_address', 'phone_number']) {
+      expect(text).not.toContain(leaked);
+    }
+    const parsed = JSON.parse(text);
+    expect(parsed.uuid).toBe('chart-uuid-1');
+    expect(parsed.event_name).toBe('Reception');
+    expect(parsed.tables[0].seats[0]).toEqual({ seat_uuid: 'seat-uuid-1', occupant: null });
+    expect(parsed.tables[0].seats[1].occupant).toMatchObject({ guest_uuid: 'guest-uuid-1', display_name: 'Pat Morgan' });
+    expect(parsed.guests).toHaveLength(3);
+    expect(parsed.guests[1]).toEqual({ ...UNSEATED_SAM, tag: null, table_uuid: null, seat_uuid: null });
+  });
+
+  it('getSeatingChart: view "full" returns the chart as Zola sends it', async () => {
+    reqSpy.mockResolvedValueOnce(MOCK_LIVE_CHART as never);
+    const parsed = JSON.parse(textOf(await getSeatingChart(client, { uuid: 'chart-uuid-1', view: 'full' })));
+    expect(parsed).toEqual(MOCK_LIVE_CHART.data);
+  });
+
+  it('listUnseatedGuests: reads the only chart and returns guests in no seat, with their UUIDs', async () => {
+    reqSpy.mockResolvedValueOnce({ data: MOCK_SUMMARIES.map(({ uuid, ...c }) => ({ seating_chart_uuid: uuid, ...c })) } as never);
+    reqSpy.mockResolvedValueOnce(MOCK_LIVE_CHART as never);
 
     const result = await listUnseatedGuests(client);
 
-    expect(reqSpy).toHaveBeenCalledWith('POST', '/v3/guestlists/directory/wedding-accounts/1000001', { sort_by_name_asc: true });
-    const parsed = JSON.parse(textOf(result));
-    expect(parsed).toEqual([
-      {
-        guest_uuid: 'guest-uuid-2',
-        first_name: 'Sam',
-        family_name: 'Morgan',
-        relationship_type: 'PARTNER',
-        rsvp: 'NO_RESPONSE',
-      },
-      {
-        guest_uuid: 'guest-uuid-3',
-        first_name: 'Robin',
-        family_name: 'Example',
-        relationship_type: 'CHILD',
-        rsvp: 'ATTENDING',
-      },
-    ]);
+    expect(reqSpy).toHaveBeenNthCalledWith(1, 'GET', '/v3/seating-charts/summaries');
+    expect(reqSpy).toHaveBeenNthCalledWith(2, 'GET', '/v3/seating-charts/chart-uuid-1');
+    expect(JSON.parse(textOf(result))).toEqual([UNSEATED_SAM]);
+  });
+
+  it('listUnseatedGuests: a given chart is read without listing the charts', async () => {
+    reqSpy.mockResolvedValueOnce(MOCK_LIVE_CHART as never);
+    await listUnseatedGuests(client, { seating_chart_uuid: 'chart-uuid-1' });
+    expect(reqSpy).toHaveBeenCalledTimes(1);
+    expect(reqSpy).toHaveBeenCalledWith('GET', '/v3/seating-charts/chart-uuid-1');
+  });
+
+  it('listUnseatedGuests: asks which chart when there are several, and says so when there is none', async () => {
+    reqSpy.mockResolvedValueOnce({ data: [
+      { seating_chart_uuid: 'chart-uuid-1', name: 'Reception' },
+      { seating_chart_uuid: 'chart-uuid-2', name: 'Rehearsal' },
+    ] } as never);
+    await expect(listUnseatedGuests(client)).rejects.toThrow(/seating_chart_uuid.*Reception \(chart-uuid-1\).*Rehearsal \(chart-uuid-2\)/);
+    reqSpy.mockResolvedValueOnce({ data: [] } as never);
+    await expect(listUnseatedGuests(client)).rejects.toThrow(/no seating chart/i);
+  });
+
+  it('listUnseatedGuests: an answer with no guest list is an error, not "everyone is seated"', async () => {
+    reqSpy.mockResolvedValueOnce({ data: MOCK_CHART } as never);
+    await expect(listUnseatedGuests(client, { seating_chart_uuid: 'chart-uuid-1' })).rejects.toThrow(/guest list/);
+  });
+
+  it('assignSeat: the returned chart carries no contact details', async () => {
+    reqSpy.mockResolvedValueOnce(MOCK_LIVE_CHART as never);
+    const text = textOf(await assignSeat(client, {
+      guest_uuid: 'guest-uuid-2', seat_uuid: 'seat-uuid-1', table_uuid: 'table-uuid-1', seating_chart_uuid: 'chart-uuid-1',
+    }));
+    expect(text).not.toContain('sam@example.com');
+    expect(text).not.toContain('555-0100');
   });
 
   it('assignSeat: PUTs correct body and returns confirmation', async () => {
