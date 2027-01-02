@@ -508,14 +508,19 @@ describe('guest tools (mobile API)', () => {
     });
 
     it.each([
-      ['email', { email: 'new@example.com' }],
-      ['phone', { phone: '555-0142' }],
-      ['email beside a name', { email: 'new@example.com', first_name: 'Samantha' }],
-    ])('rejects a partner %s without writing (Zola drops it, live Jan 2027)', async (_label, fields) => {
-      serve(household());
+      ['PARTNER', 'email', { email: 'new@example.com' }],
+      ['PARTNER', 'phone', { phone: '555-0142' }],
+      ['PARTNER', 'email beside a name', { email: 'new@example.com', first_name: 'Samantha' }],
+      ['CHILD', 'email', { email: 'new@example.com' }],
+      ['CHILD', 'phone', { phone: '555-0142' }],
+      ['CHILD', 'phone beside a name', { phone: '555-0142', first_name: 'Samantha' }],
+    ])('rejects a %s %s without writing (Zola drops it, live Jan 2027)', async (relationship, _label, fields) => {
+      const directory = household();
+      directory.data.guest_groups[0].guests[1].relationship_type = relationship;
+      serve(directory);
 
       await expect(updateGuest(client, { guest_group_id: 3000001, guest_id: 4000002, ...fields })).rejects.toThrow(
-        /does not keep an email or phone on a PARTNER guest/
+        /keeps an email or phone only on the PRIMARY guest/
       );
       expect(puts()).toHaveLength(0);
     });
