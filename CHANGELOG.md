@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.4.0](https://github.com/chrischall/zola-mcp/compare/v2.3.3...v2.4.0) (2027-01-02)
+
+
+### Features
+
+* **guests:** add update_guest to edit email, phone and name ([#337](https://github.com/chrischall/zola-mcp/issues/337)) ([2fe62da](https://github.com/chrischall/zola-mcp/commit/2fe62da5d5fd1e7ec41a32fda7c7c9890e1f729e))
+
+
+### Bug Fixes
+
+* **guests:** refuse child email and phone edits that Zola drops ([#340](https://github.com/chrischall/zola-mcp/issues/340)) ([92856cd](https://github.com/chrischall/zola-mcp/commit/92856cd5226e96d06a353eefc6a4bc7c28e3b3ce))
+* **guests:** refuse partner email and phone edits that Zola drops ([#339](https://github.com/chrischall/zola-mcp/issues/339)) ([e11ff7d](https://github.com/chrischall/zola-mcp/commit/e11ff7d49b8fee2b6b3ddba0936441cbc6b7ca1b))
+
 ## [2.3.3](https://github.com/chrischall/zola-mcp/compare/v2.3.2...v2.3.3) (2026-12-31)
 
 
