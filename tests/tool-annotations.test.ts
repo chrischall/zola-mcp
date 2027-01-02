@@ -90,6 +90,7 @@ describe('tool annotations', () => {
       'remove_travel_item',
       'remove_vendor',
       'set_event_guests',
+      'set_event_rsvps',
       'update_budget_item',
       'update_current_theme',
       'update_event',

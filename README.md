@@ -163,7 +163,7 @@ Ask Claude: *"How's wedding planning going?"* — it should show your wedding da
 
 ## Available tools
 
-78 tools across 12 areas. The Permission column says what stands between a call and a change:
+80 tools across 12 areas. The Permission column says what stands between a call and a change:
 
 - **Auto** — read-only; runs without asking.
 - **Host prompt** — a write. Clients that prompt before non-read-only tools (Claude Code, Claude Desktop) ask you first; the server itself does not, so on a client with no prompt (claude.ai) it runs on the first call.
@@ -192,8 +192,9 @@ The server-gated writes are `remove_guest`, `update_event`, `update_wedding_sett
 
 | Tool | What it does | Permission |
 |------|-------------|------------|
-| `list_guests` | List all guest groups with stats — names, tier and RSVP state by default; `view: "full"` adds addresses, emails and phones | Auto |
+| `list_guests` | List all guest groups with stats — names, tier and RSVP state by default; `view: "full"` adds addresses, emails and phones; filter by household, name, event, RSVP or missing contact details | Auto |
 | `add_guest` | Add a guest group | Host prompt |
+| `add_partner` | Add a partner / plus-one to an existing household | Host prompt |
 | `update_guest` | Update a guest's email, mobile phone or name | Host prompt |
 | `update_guest_address` | Update mailing address | Host prompt |
 | `remove_guest` | Remove a guest group (with its RSVPs and seats) | Server gate |
@@ -226,6 +227,7 @@ The server-gated writes are `remove_guest`, `update_event`, `update_wedding_sett
 | `update_event` | Update event details | Server gate |
 | `set_event_guests` | Set which guest groups are invited to an event (bulk) | Server gate |
 | `invite_guest_to_event` | Invite a single guest or guest group to an event (additive — does not affect other events) | Host prompt |
+| `set_event_rsvps` | Mark guests or households attending, declined or no response for an event (bulk) | Host prompt |
 | `remove_event_invitation` | Remove an event invitation for a single guest or guest group | Server gate |
 
 ### Registry & Gifts

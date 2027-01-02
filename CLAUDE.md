@@ -25,11 +25,11 @@ src/
     index.ts              TOOL_REGISTRARS — the one list of tool modules (packaging test reads it)
     vendors.ts            list/search/add/update/remove booked vendors
     budget.ts             get budget, update budget items
-    guests.ts             list/add/remove guest groups, update a guest (email/phone/name) or address
+    guests.ts             list (with filters)/add/remove guest groups, add a partner, update a guest (email/phone/name) or address
     seating.ts            seating charts, seat assignment, unseated guests
     inquiries.ts          vendor inquiry conversations, mark read
     events.ts             events, RSVPs, update event, gift tracker, registry summary
-    event-invitations.ts  set/invite/remove which guests are invited to which events
+    event-invitations.ts  set/invite/remove which guests are invited to which events, set RSVPs
     discover.ts           wedding dashboard, storefront search/details, favorites
     registry-items.ts     registry item CRUD
     invitations.ts        invitation/save-the-date "card" projects, suites, catalog, QR, RSVP page
@@ -87,7 +87,7 @@ This is the canonical "browser-bootstrap + Node-direct" shape shared with ofw-mc
 
 ## Response shape — minified, and a `view` parameter only for privacy or a brief view
 
-`jsonResult` (`src/types.ts`) is `minifiedResult` from `@chrischall/mcp-utils`: every one of the 78 tool results is a single line of JSON with no indentation. Indentation is tokens the caller pays for and never reads; whitespace *inside* a value is untouched.
+`jsonResult` (`src/types.ts`) is `minifiedResult` from `@chrischall/mcp-utils`: every one of the 80 tool results is a single line of JSON with no indentation. Indentation is tokens the caller pays for and never reads; whitespace *inside* a value is untouched.
 
 There is **no blanket `view: compact | full` parameter for size, and it was measured before being declined.** A `src/view.ts` was added by a fleet rollout, wired to nothing, and removed. Three findings, all from the captured fixtures in `tests/fixtures/`, and none of them matching the story that rollout told:
 

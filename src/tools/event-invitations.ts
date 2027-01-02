@@ -24,7 +24,7 @@ interface EventInvitation {
   id: number | null; // server-assigned; null when creating a new invitation
   event_id: number; // == event_entity_id from list_events
   meal_option_id?: number | null;
-  rsvp_type: string; // stays "NO_RESPONSE" — inviting is not responding
+  rsvp_type: string; // "NO_RESPONSE" on invite; set_event_rsvps changes it
   rsvp_at?: string | null;
 }
 
@@ -350,6 +350,101 @@ export async function removeEventInvitation(client: ZolaClient, args: {
   return mutateOne(client, { ...args, invited: false }, ctx);
 }
 
+// ─── Tool: set_event_rsvps ─────────────────────────────────────────────────────
+
+export const RSVP_TYPES = ['ATTENDING', 'DECLINED', 'NO_RESPONSE'] as const;
+export type RsvpType = (typeof RSVP_TYPES)[number];
+
+/**
+ * Record replies for guests already invited to an event, through the same
+ * bulk/directory read-modify-write as invitations. Only `rsvp_type` is edited:
+ * Zola stamps `rsvp_at` itself (live, Jan 2027; docs/zola-api-quirks.md §5).
+ */
+export async function setEventRsvps(client: ZolaClient, args: {
+  event_id: number;
+  rsvps: Array<{ guest_group_id?: number; guest_id?: number; rsvp: RsvpType }>;
+}): Promise<ToolResult> {
+  for (const r of args.rsvps) {
+    if ((r.guest_group_id === undefined) === (r.guest_id === undefined)) {
+      throw new Error('Each rsvps entry needs exactly one of guest_group_id or guest_id');
+    }
+  }
+  const { weddingAccountId: acct } = await client.getContext();
+  const event = await requireEvent(client, acct, args.event_id);
+  const groups = await fetchDirectory(client, acct);
+  const isInvited = (g: DirGuest) => (g.event_invitations ?? []).some((e) => e.event_id === args.event_id);
+
+  // Resolve every entry before writing, so one bad id changes nothing.
+  const wanted = new Map<number, { group: DirGroup; guest: DirGuest; rsvp: RsvpType }>();
+  const skipped: Array<{ guest_id: number; name: string }> = [];
+  for (const r of args.rsvps) {
+    const group = groups.find((g) =>
+      r.guest_id !== undefined ? g.guests.some((x) => x.guest_id === r.guest_id) : g.guest_group_id === r.guest_group_id
+    );
+    if (!group) {
+      throw new Error(
+        r.guest_id !== undefined ? `Guest with ID ${r.guest_id} not found` : `Guest group with ID ${r.guest_group_id} not found`
+      );
+    }
+    const members = r.guest_id !== undefined ? group.guests.filter((g) => g.guest_id === r.guest_id) : group.guests;
+    const invited = members.filter(isInvited);
+    if (invited.length === 0) {
+      const who = r.guest_id !== undefined ? guestName(members[0]) : householdLabel(group);
+      throw new Error(`${who} is not invited to "${event.name}"; nothing was changed. Invite them first with invite_guest_to_event.`);
+    }
+    for (const guest of members) {
+      if (!isInvited(guest)) {
+        skipped.push({ guest_id: guest.guest_id, name: guestName(guest) });
+        continue;
+      }
+      if (wanted.has(guest.guest_id)) {
+        throw new Error(`${guestName(guest)} is listed more than once; nothing was changed`);
+      }
+      wanted.set(guest.guest_id, { group, guest, rsvp: r.rsvp });
+    }
+  }
+
+  const changes = [...wanted.values()].filter(({ guest, rsvp }) => rsvpFor(guest, args.event_id) !== rsvp);
+  if (changes.length > 0) {
+    const changing = new Map(changes.map((c) => [c.guest.guest_id, c.rsvp]));
+    await writeGroups(client, acct, [...new Set(changes.map((c) => c.group))].map((group) =>
+      buildWriteGroup(group, group.guests.map((guest) => {
+        const rsvp = changing.get(guest.guest_id);
+        const invitations = guest.event_invitations ?? [];
+        return toWriteGuest(guest, rsvp === undefined ? invitations : invitations.map((e) =>
+          e.event_id === args.event_id ? { ...e, rsvp_type: rsvp } : e
+        ));
+      }), acct)
+    ));
+    // A 2xx is not proof of the write, so read it back.
+    const stored = new Map((await fetchDirectory(client, acct)).flatMap((g) => g.guests).map((g) => [g.guest_id, g]));
+    const unsaved = changes.filter(({ guest, rsvp }) => {
+      const now = stored.get(guest.guest_id);
+      return !now || rsvpFor(now, args.event_id) !== rsvp;
+    });
+    if (unsaved.length > 0) {
+      throw new Error(
+        `Zola accepted the update but did not save the RSVP for ${unsaved.map(({ guest }) => guestName(guest)).join(', ')}. ` +
+          'Check them with list_guests; any other guests in this call were saved.'
+      );
+    }
+  }
+
+  return jsonResult({
+    event_id: args.event_id,
+    event: event.name,
+    guests_changed: changes.length,
+    guests: [...wanted.values()].map(({ group, guest, rsvp }) => ({
+      guest_group_id: group.guest_group_id,
+      guest_id: guest.guest_id,
+      name: guestName(guest),
+      previous: rsvpFor(guest, args.event_id),
+      rsvp,
+    })),
+    ...(skipped.length > 0 ? { skipped_not_invited: skipped } : {}),
+  });
+}
+
 // ─── MCP registration ────────────────────────────────────────────────────────
 
 export function registerEventInvitationTools(server: McpServer, client: ZolaClient): void {
@@ -408,5 +503,34 @@ export function registerEventInvitationTools(server: McpServer, client: ZolaClie
       _meta: familyMeta('change'),
     },
     (args, ctx) => removeEventInvitation(client, args, ctx)
+  );
+
+  server.registerTool(
+    'set_event_rsvps',
+    {
+      description:
+        'Record RSVPs for an event on the couple\'s behalf (bulk): mark guests ATTENDING or DECLINED, or back to NO_RESPONSE. ' +
+        'Each entry names one guest (guest_id) or a whole household (guest_group_id: every member invited to the event; ' +
+        'members who are not invited are skipped and listed). Replaces any reply already recorded, including one the guest ' +
+        'sent in, and returns the previous one. Guests must already be invited: use set_event_guests or ' +
+        'invite_guest_to_event first. Other events, meal choices and guests stay as they are. Reads the guests back and ' +
+        'fails if Zola did not save a reply.',
+      inputSchema: z.object({
+        event_id: z.number().describe('Event entity ID from list_events (event_entity_id)'),
+        rsvps: z
+          .array(
+            z.object({
+              guest_group_id: z.number().optional().describe('Guest group ID from list_guests: the whole household'),
+              guest_id: z.number().optional().describe('Single guest ID from list_guests'),
+              rsvp: z.enum(RSVP_TYPES),
+            })
+          )
+          .min(1)
+          .describe('Replies to record. Pass exactly one of guest_group_id or guest_id per entry; name each guest once.'),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+      _meta: familyMeta('change', { aliases: ['rsvp', 'mark attending'] }),
+    },
+    (args) => setEventRsvps(client, args)
   );
 }
