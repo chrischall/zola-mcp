@@ -164,6 +164,10 @@
       "description": "Add a new guest group"
     },
     {
+      "name": "update_guest",
+      "description": "Update a guest's email, phone or name"
+    },
+    {
       "name": "update_guest_address",
       "description": "Update a guest group's mailing address"
     },

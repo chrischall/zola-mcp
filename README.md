@@ -163,7 +163,7 @@ Ask Claude: *"How's wedding planning going?"* — it should show your wedding da
 
 ## Available tools
 
-77 tools across 12 areas. The Permission column says what stands between a call and a change:
+78 tools across 12 areas. The Permission column says what stands between a call and a change:
 
 - **Auto** — read-only; runs without asking.
 - **Host prompt** — a write. Clients that prompt before non-read-only tools (Claude Code, Claude Desktop) ask you first; the server itself does not, so on a client with no prompt (claude.ai) it runs on the first call.
@@ -194,6 +194,7 @@ The server-gated writes are `remove_guest`, `update_event`, `update_wedding_sett
 |------|-------------|------------|
 | `list_guests` | List all guest groups with stats — names, tier and RSVP state by default; `view: "full"` adds addresses, emails and phones | Auto |
 | `add_guest` | Add a guest group | Host prompt |
+| `update_guest` | Update a guest's email, mobile phone or name | Host prompt |
 | `update_guest_address` | Update mailing address | Host prompt |
 | `remove_guest` | Remove a guest group (with its RSVPs and seats) | Server gate |
 

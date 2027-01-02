@@ -199,14 +199,33 @@ guest-list directory returns. Each element:
 
 **Partial-update wipe risk (same family as §1).** Because the write replaces a
 guest's whole `event_invitations` array, any guest-group write that sends
-`event_invitations: []` will **wipe** that group's invitations. Both
-`event-invitations.ts` and `update_guest_address` (`src/tools/guests.ts`) defend
-against this by re-fetching the directory and preserving each guest's existing
-`event_invitations` (read-modify-write) before writing back through
-`bulk/directory`. `add_guest` sets `event_invitations` outright (from its
-`event_ids`, `[]` when none) because it *creates* brand-new guests (nothing to
-preserve). Note the directory read
-returns the **flat** guest shape above — not a `{ guest: {...} }` wrapper.
+`event_invitations: []` will **wipe** that group's invitations.
+`event-invitations.ts`, `update_guest_address` and `update_guest`
+(`src/tools/guests.ts`) defend against this by re-fetching the directory and
+preserving each guest's existing `event_invitations` (read-modify-write) before
+writing back through `bulk/directory`. `add_guest` sets `event_invitations`
+outright (from its `event_ids`, `[]` when none) because it *creates* brand-new
+guests (nothing to preserve). Note the directory read returns the **flat** guest
+shape above — not a `{ guest: {...} }` wrapper.
+
+**Contact details (`update_guest`).** Directory guests carry `email_address`,
+`mobile_phone` and `home_phone`, null when unset. Tested live (Jan 2027) by
+changing `mobile_phone` on the PRIMARY guest of a three-person household, then
+restoring it:
+
+- The PUT persists `mobile_phone`, and stores the string verbatim: no
+  reformatting of `(555) 555-0142`.
+- Nothing else in the directory changed: every other field of all three guests,
+  including each `event_invitations` entry and its `id`, read back identical,
+  and so did every other household.
+
+**Not tested live:** writing `email_address`, `first_name` or `family_name` this
+way; whether Zola keeps contact details on a PARTNER guest (zola.com's edit form
+offers them for the primary guest only); whether a rename changes the group's
+`envelope_recipient` (it is sent back as read); and a guest that has `tags`.
+`update_guest` re-reads the directory after the PUT and throws if a requested
+value is not there, so an unsupported write fails instead of looking like a
+success.
 
 ---
 
