@@ -74,7 +74,7 @@ Results that carry third-party text say so up front. Names, messages, titles, de
 ### Guests
 - `list_guests` — List all guest groups with stats — names, tier and RSVP state by default; `view: "full"` adds addresses, emails and phones
 - `add_guest` — Add a guest group (household) with optional partner, address and event invitations
-- `update_guest` — Update one guest's email, mobile phone or name (the primary guest unless `guest_id` is given)
+- `update_guest` — Update one guest's email, mobile phone or name (the primary guest unless `guest_id` is given; a partner's name only, since Zola drops a partner's email and phone)
 - `update_guest_address` — Update mailing address
 - `remove_guest` — Remove a guest group (with its RSVPs and seats)
 

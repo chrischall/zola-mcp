@@ -209,23 +209,28 @@ guests (nothing to preserve). Note the directory read returns the **flat** guest
 shape above — not a `{ guest: {...} }` wrapper.
 
 **Contact details (`update_guest`).** Directory guests carry `email_address`,
-`mobile_phone` and `home_phone`, null when unset. Tested live (Jan 2027) by
-changing `mobile_phone` on the PRIMARY guest of a three-person household, then
-restoring it:
+`mobile_phone` and `home_phone`, null when unset. Tested live (Jan 2027) on two
+households, restoring each and comparing the whole directory after every write:
 
-- The PUT persists `mobile_phone`, and stores the string verbatim: no
+- **PRIMARY guest:** the PUT persists `email_address`, `mobile_phone`,
+  `first_name` and `family_name`. Email and phone are stored verbatim: no
   reformatting of `(555) 555-0142`.
-- Nothing else in the directory changed: every other field of all three guests,
-  including each `event_invitations` entry and its `id`, read back identical,
-  and so did every other household.
+- **PARTNER guest:** the PUT persists `first_name` and `family_name`, but it
+  answers 2xx and silently drops `email_address` and
+  `mobile_phone`; both read back null. `update_guest` refuses them before
+  writing.
+- **Clearing:** sending `email_address: null` on the PRIMARY guest clears it.
+  `update_guest` does not expose this.
+- **Renaming recomputes `envelope_recipient`:** after renaming either guest
+  it held the new name although the old value was sent back. Writing the old
+  names back restored it. The household's envelope already matched its guests'
+  names; a customised one was not tested.
+- Nothing else in the directory changed: every `event_invitations` entry, with
+  its `id`, read back identical, as did every other household.
 
-**Not tested live:** writing `email_address`, `first_name` or `family_name` this
-way; whether Zola keeps contact details on a PARTNER guest (zola.com's edit form
-offers them for the primary guest only); whether a rename changes the group's
-`envelope_recipient` (it is sent back as read); and a guest that has `tags`.
-`update_guest` re-reads the directory after the PUT and throws if a requested
-value is not there, so an unsupported write fails instead of looking like a
-success.
+**Not tested live:** any write to a CHILD guest, and a guest that has `tags` (the test account has none). `update_guest` re-reads the
+directory after the PUT and throws if a requested value is not there, so an
+unsupported write fails instead of looking like a success.
 
 ---
 

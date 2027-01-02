@@ -381,6 +381,15 @@ export async function updateGuest(
         : `Guest with ID ${args.guest_id} is not in guest group ${args.guest_group_id}`
     );
   }
+  // Zola answers 2xx and drops these (live, Jan 2027; docs/zola-api-quirks.md §5).
+  // Refuse up front: with a name in the same call, the name would be saved and
+  // the read-back below would then report a failure.
+  if (target.relationship_type === 'PARTNER' && changes.some(({ field }) => field === 'email' || field === 'phone')) {
+    throw new Error(
+      'Zola does not keep an email or phone on a PARTNER guest; nothing was changed. ' +
+        'Set them on the PRIMARY guest, or send only the name.'
+    );
+  }
 
   const edits = Object.fromEntries(changes.map(({ field, value }) => [GUEST_FIELDS[field], value]));
   await putGuestGroup(client, weddingAccountId, group, (guest) => (guest.guest_id === target.guest_id ? edits : {}));
@@ -497,8 +506,9 @@ export function registerGuestTools(server: McpServer, client: ZolaClient): void 
   server.registerTool('update_guest', {
     description:
       'Update the email, mobile phone or name of one guest already on the guest list. Edits the household\'s primary ' +
-      'guest unless guest_id names another person in it. Omitted fields, the other guests, the address, event ' +
-      'invitations and tags stay as they are; a field cannot be cleared here. Reads the guest back and fails if Zola ' +
+      'guest unless guest_id names another person in it; Zola does not keep an email or phone on a PARTNER guest, so ' +
+      'only the name can be changed there. A rename can also change the household\'s envelope name. Omitted fields, the ' +
+      'other guests, the address, event invitations and tags stay as they are; a field cannot be cleared here. Reads the guest back and fails if Zola ' +
       'did not save the change. For the mailing address use update_guest_address.',
     inputSchema: z.object({
       guest_group_id: z.number().describe('Guest group ID from list_guests'),

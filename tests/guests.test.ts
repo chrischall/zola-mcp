@@ -507,6 +507,19 @@ describe('guest tools (mobile API)', () => {
       expect(puts()).toHaveLength(0);
     });
 
+    it.each([
+      ['email', { email: 'new@example.com' }],
+      ['phone', { phone: '555-0142' }],
+      ['email beside a name', { email: 'new@example.com', first_name: 'Samantha' }],
+    ])('rejects a partner %s without writing (Zola drops it, live Jan 2027)', async (_label, fields) => {
+      serve(household());
+
+      await expect(updateGuest(client, { guest_group_id: 3000001, guest_id: 4000002, ...fields })).rejects.toThrow(
+        /does not keep an email or phone on a PARTNER guest/
+      );
+      expect(puts()).toHaveLength(0);
+    });
+
     it('throws when the re-read shows a value did not persist, naming only that field', async () => {
       serve(household(), (after, before) => {
         after.guests[0].email_address = before.guests[0].email_address;
