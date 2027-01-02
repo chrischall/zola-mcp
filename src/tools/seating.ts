@@ -33,6 +33,8 @@ interface ChartGuest {
     uuid?: string;
     guest_group_id?: number;
     relationship_type?: string;
+    first_name?: string | null;
+    family_name?: string | null;
   };
   display_name?: string;
   secondary_display_name?: string | null;
@@ -74,7 +76,10 @@ function guestIdentity(g: ChartGuest) {
   return {
     guest_uuid: g.guest?.uuid,
     guest_group_id: g.guest?.guest_group_id,
+    // A plus-one with no name yet has only this one.
     name: g.display_name,
+    first_name: g.guest?.first_name,
+    family_name: g.guest?.family_name,
     secondary_name: g.secondary_display_name,
     relationship_type: g.guest?.relationship_type,
     // The nested guest's own `rsvp` reads NO_RESPONSE even for guests who replied.
@@ -82,6 +87,7 @@ function guestIdentity(g: ChartGuest) {
   };
 }
 
+/** The chart under Zola's own field names, so both views read alike. */
 function compactChart(chart: SeatingChart) {
   return {
     uuid: chart.uuid,
@@ -89,19 +95,19 @@ function compactChart(chart: SeatingChart) {
     event_id: chart.event_id,
     event_name: chart.event_name,
     tables: (chart.tables ?? []).map((t) => ({
-      table_uuid: t.uuid,
+      uuid: t.uuid,
       name: t.name,
       shape: t.shape,
       num_seats: t.num_seats,
       seats: (t.seats ?? []).map((seat) => ({
-        seat_uuid: seat.uuid,
+        uuid: seat.uuid,
         occupant: seat.occupant
           ? {
               guest_uuid: seat.occupant.guest_uuid,
               guest_group_id: seat.occupant.guest_group_id,
               display_name: seat.occupant.display_name,
               relationship_type: seat.occupant.relationship_type,
-              rsvp: seat.occupant.rsvp_type,
+              rsvp_type: seat.occupant.rsvp_type,
             }
           : null,
       })),

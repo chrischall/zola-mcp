@@ -106,6 +106,8 @@ const UNSEATED_SAM = {
   guest_uuid: 'guest-uuid-2',
   guest_group_id: 3000001,
   name: 'Sam Morgan',
+  first_name: 'Sam',
+  family_name: 'Morgan',
   secondary_name: "Pat Morgan's +1",
   relationship_type: 'PARTNER',
   rsvp: 'ATTENDING',
@@ -154,8 +156,9 @@ describe('seating tools', () => {
     const parsed = JSON.parse(text);
     expect(parsed.uuid).toBe('chart-uuid-1');
     expect(parsed.event_name).toBe('Reception');
-    expect(parsed.tables[0].seats[0]).toEqual({ seat_uuid: 'seat-uuid-1', occupant: null });
-    expect(parsed.tables[0].seats[1].occupant).toMatchObject({ guest_uuid: 'guest-uuid-1', display_name: 'Pat Morgan' });
+    expect(parsed.tables[0].seats[0]).toEqual({ uuid: 'seat-uuid-1', occupant: null });
+    expect(parsed.tables[0].uuid).toBe('table-uuid-1');
+    expect(parsed.tables[0].seats[1].occupant).toMatchObject({ guest_uuid: 'guest-uuid-1', display_name: 'Pat Morgan', rsvp_type: 'NO_RESPONSE' });
     expect(parsed.guests).toHaveLength(3);
     expect(parsed.guests[1]).toEqual({ ...UNSEATED_SAM, tag: null, table_uuid: null, seat_uuid: null });
   });

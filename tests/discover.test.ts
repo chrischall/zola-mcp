@@ -109,9 +109,9 @@ describe('discover tools', () => {
       },
     } as never);
     expect(JSON.parse(textOf(await getWeddingDashboard(client)))).toEqual({
-      highlights: [{ title: 'Up next', subtitle: 'Soon', items: [{ title: 'Send thanks' }] }],
+      modules: [{ title: 'Up next', subtitle: 'Soon', items: [{ title: 'Send thanks' }] }],
       groups: [
-        { type: 'WEBSITE', title: 'Wedding Website', status: 'Published', has_published_website: true, items: [] },
+        { type: 'WEBSITE', title: 'Wedding Website', tag_display_string: 'Published', has_published_website: true, items: [] },
         {
           type: 'MARKETPLACE', title: 'Vendors',
           items: [{ title: 'Messages', subtitle: '2 unread', unread: true }],
