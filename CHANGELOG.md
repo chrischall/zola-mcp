@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.5.0](https://github.com/chrischall/zola-mcp/compare/v2.4.1...v2.5.0) (2027-01-02)
+
+
+### Features
+
+* **guests:** set RSVPs, add a partner, and filter the guest list ([#356](https://github.com/chrischall/zola-mcp/issues/356)) ([d35eb50](https://github.com/chrischall/zola-mcp/commit/d35eb50681468de37bc7301ee7a138c55daabf43))
+
 ## [2.4.1](https://github.com/chrischall/zola-mcp/compare/v2.4.0...v2.4.1) (2027-01-02)
 
 
