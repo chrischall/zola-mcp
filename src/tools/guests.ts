@@ -116,7 +116,11 @@ export interface GuestFilters {
   missing?: Array<(typeof MISSING_FIELDS)[number]>;
 }
 
-/** Whether the household lacks a contact detail. Zola keeps email and phone on the PRIMARY guest only (quirks §5). */
+/**
+ * Whether the household lacks a contact detail. An address needs a street line to
+ * be mailable, so this is stricter than compactGuest's has_address.
+ * Zola keeps email and phone on the PRIMARY guest only (quirks §5).
+ */
 function lacks(group: GuestGroup, field: (typeof MISSING_FIELDS)[number]): boolean {
   const primary = group.guests.find((g) => g.relationship_type === 'PRIMARY') ?? group.guests[0];
   if (field === 'email') return !primary?.email_address;
@@ -590,7 +594,8 @@ export function registerGuestTools(server: McpServer, client: ZolaClient): void 
       ),
       rsvp: z.enum(RSVP_FILTERS).optional().describe('With event_id: only households where someone has this reply to it'),
       missing: z.array(z.enum(MISSING_FIELDS)).optional().describe(
-        'Only households missing any of these on the primary guest, the one Zola keeps contact details on'
+        'Only households missing any of these on the primary guest, the one Zola keeps contact details on. "address" ' +
+          'means no street address, so a household with only a city or ZIP is listed although its has_address is true'
       ),
     }),
     annotations: { readOnlyHint: true, openWorldHint: true },

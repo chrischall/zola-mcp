@@ -206,6 +206,12 @@ describe('listGuests filters', () => {
     ['filters combine', { event_id: RECEPTION, missing: ['email' as const] }, [3000002]],
   ])('%s', async (_n, args, want) => expect(await ids(args)).toEqual(want));
 
+  it('missing address means no street line, even when has_address is true', async () => {
+    Object.assign(groups[1].guests[0], { address1: null, city: 'Springfield' });
+    const out = json(await listGuests(client, { missing: ['address'], guest_group_ids: [3000002] }));
+    expect(out.guest_groups[0].guests[0].has_address).toBe(true);
+  });
+
   it('matches event and rsvp on the same invitation', async () => {
     expect(await ids({ event_id: RECEPTION, rsvp: 'ATTENDING' })).toEqual([]);
   });
