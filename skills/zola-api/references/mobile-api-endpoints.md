@@ -164,13 +164,13 @@ curl -sS "${HJ[@]}" -X PUT "$BASE/v3/guestlists/groups/wedding-accounts/$ACCT/de
 ## Seating (`src/tools/seating.ts`)
 
 ```sh
-curl -sS "${H[@]}" "$BASE/v3/seating-charts/summaries" | jq '.'   # NOT wrapped in `data`
-curl -sS "${H[@]}" "$BASE/v3/seating-charts/<chart-uuid>" | jq '.'
+curl -sS "${H[@]}" "$BASE/v3/seating-charts/summaries" | jq '.data'   # .[].seating_chart_uuid
+curl -sS "${H[@]}" "$BASE/v3/seating-charts/<chart-uuid>" | jq '.data'
 ```
 
-**Unseated guests** — `POST /v3/guestlists/directory/wedding-accounts/$ACCT`
-(same call as guests list), filter client-side for
-`.guests[].seating_chart_seat == null`.
+**Unseated guests** — from the chart above, not the guest directory (which has no
+seat or UUID): `.data.guest_list.guest_groups[].guests[]` with
+`seat_uuid == null`. The id to seat is `.guest.uuid`; the RSVP is `.rsvp_type`.
 
 **Assign a seat** — `PUT /v3/seating-charts/seats`:
 
