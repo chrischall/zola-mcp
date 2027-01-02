@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.4.1](https://github.com/chrischall/zola-mcp/compare/v2.4.0...v2.4.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **events:** show RSVP counts after RSVPs close, and use local event dates ([#352](https://github.com/chrischall/zola-mcp/issues/352)) ([b945176](https://github.com/chrischall/zola-mcp/commit/b94517601b51a9a3777d1f717797b7e038792ef2))
+* keep Zola's field names in seating and dashboard results ([#355](https://github.com/chrischall/zola-mcp/issues/355)) ([5137c04](https://github.com/chrischall/zola-mcp/commit/5137c049fb721406beff86f5f56f9532f96cea47))
+* return much smaller dashboard, page and catalog search results ([#353](https://github.com/chrischall/zola-mcp/issues/353)) ([de930f0](https://github.com/chrischall/zola-mcp/commit/de930f02a5c918a06f17d867bbfe3a750811733d))
+* **seating:** list the guests who are really unseated, and hide contact details ([#350](https://github.com/chrischall/zola-mcp/issues/350)) ([35542f1](https://github.com/chrischall/zola-mcp/commit/35542f14f4fa080e8aa90b24c3aecd284ca46d40))
+* start the server when it is launched with npx ([#344](https://github.com/chrischall/zola-mcp/issues/344)) ([406f476](https://github.com/chrischall/zola-mcp/commit/406f476ed5b6ac3ac82d243c9cec259a6691546f))
+
+
+### Documentation
+
+* **guests:** record how guest tags work ([#342](https://github.com/chrischall/zola-mcp/issues/342)) ([2ed3a65](https://github.com/chrischall/zola-mcp/commit/2ed3a65a528eb9b305390b94608e0b2703286637))
+
 ## [2.4.0](https://github.com/chrischall/zola-mcp/compare/v2.3.3...v2.4.0) (2027-01-02)
 
 
