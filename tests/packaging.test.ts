@@ -26,6 +26,13 @@ describe('packaging', () => {
     expect(checkReleaseFiles({ root, versionFiles: ['src/version.ts'] })).toEqual([]);
   });
 
+  it('the npm bin starts with a node shebang, so `npx zola-mcp` does not run it as a shell script', () => {
+    const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { bin: Record<string, string> };
+    // tsc copies the first line of src/index.ts into the bin it builds.
+    expect(pkg.bin['zola-mcp']).toBe('dist/index.js');
+    expect(readFileSync(join(root, 'src/index.ts'), 'utf8').split('\n')[0]).toBe('#!/usr/bin/env node');
+  });
+
   it('the plugin passes only the refresh token through to the server', () => {
     const config = JSON.parse(readFileSync(join(root, '.mcp.json'), 'utf8')) as {
       mcpServers: Record<string, { env?: Record<string, string> }>;
