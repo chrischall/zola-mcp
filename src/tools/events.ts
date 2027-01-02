@@ -189,8 +189,9 @@ export async function getGiftTracker(client: ZolaClient): Promise<ToolResult> {
  *    `w`/`h` params. ~1.3 KB per item.
  *
  * `info_modules` is dropped by the caller for the same reason. Together these
- * take the response from ~154 KB to ~12 KB without losing a single field the
- * reconciler reads.
+ * took a 4-order response from ~154 KB to ~12 KB without losing a single field
+ * the reconciler reads. What is left is the gifts themselves and grows with
+ * them: 56 orders came to ~96 KB (Jan 2027).
  */
 export function projectGiftTracker<T extends Record<string, unknown>>(tracker: T): T {
   const groups = (tracker as { order_groups?: unknown }).order_groups;

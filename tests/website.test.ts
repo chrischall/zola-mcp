@@ -48,6 +48,22 @@ describe('website tools', () => {
     expect(parsed.ordered_page_ids).toHaveLength(9);
   });
 
+  it('listPages: counts page content by default instead of returning it; view "full" keeps everything', async () => {
+    const data = {
+      ...MOCK_PAGES_RESPONSE.data,
+      faq_page: { page_id: 1, type: 'FAQ', hidden: false, display_order: 7, intro_copy: 'Hi', header_image_url: null, customization: { a: 1 }, faqs: [{ question: 'Q' }, { question: 'R' }] },
+      customization: { header_font_options: { other_fonts: ['x'] } },
+      modules: [{ type: 'PROMO' }],
+    };
+    reqSpy.mockResolvedValue({ data } as never);
+    const compact = JSON.parse(textOf(await listPages(client)));
+    expect(compact.faq_page).toEqual({ page_id: 1, type: 'FAQ', hidden: false, display_order: 7, intro_copy: 'Hi', faqs_count: 2 });
+    expect(compact.theme_v2).toEqual(data.theme_v2);
+    expect(compact).not.toHaveProperty('customization');
+    expect(compact).not.toHaveProperty('modules');
+    expect(JSON.parse(textOf(await listPages(client, { view: 'full' })))).toEqual(data);
+  });
+
   it('setPageHidden: PUTs hidden flag and returns response data', async () => {
     reqSpy.mockResolvedValueOnce({ data: { page_id: 41938920, hidden: true } } as never);
     const result = await setPageHidden(client, { page_id: 41938920, hidden: true });

@@ -94,6 +94,33 @@ describe('discover tools', () => {
     expect(parsed.groups[0].type).toBe('INVITATIONS');
   });
 
+  it('getWeddingDashboard: drops the website copy and artwork, and no vendor contact details leak', async () => {
+    reqSpy.mockResolvedValueOnce({
+      data: {
+        modules: [{ type: 'CAROUSEL', title: 'Up next', subtitle: 'Soon', items: [{ title: 'Send thanks', image_url: 'https://images.zola.com/x' }] }],
+        groups: [
+          { type: 'WEBSITE', title: 'Wedding Website', items: null, has_published_website: true, tag_display_string: 'Published', website: { faq_page: { faqs: ['x'] } } },
+          {
+            type: 'MARKETPLACE', title: 'Vendors',
+            items: [{ title: 'Messages', subtitle: '2 unread', unread: true, image_url: 'https://images.zola.com/y', deep_link_url: 'zola://z' }],
+            booked_vendors: [{ uuid: 'v-1', vendor_name: 'The Grand Hall', vendor_type: 'VENUE', booked: true, vendor_card: { email: 'hall@example.com' } }],
+          },
+        ],
+      },
+    } as never);
+    expect(JSON.parse(textOf(await getWeddingDashboard(client)))).toEqual({
+      highlights: [{ title: 'Up next', subtitle: 'Soon', items: [{ title: 'Send thanks' }] }],
+      groups: [
+        { type: 'WEBSITE', title: 'Wedding Website', status: 'Published', has_published_website: true, items: [] },
+        {
+          type: 'MARKETPLACE', title: 'Vendors',
+          items: [{ title: 'Messages', subtitle: '2 unread', unread: true }],
+          booked_vendors: [{ uuid: 'v-1', vendor_name: 'The Grand Hall', vendor_type: 'VENUE' }],
+        },
+      ],
+    });
+  });
+
   it('searchStorefronts: POSTs search with location and category', async () => {
     reqSpy.mockResolvedValueOnce(MOCK_SEARCH_RESULT as never);
 

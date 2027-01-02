@@ -1,16 +1,49 @@
 import { McpServer } from '@modelcontextprotocol/server';
+import { resolveView, viewParam } from '@chrischall/mcp-utils';
 import { z } from 'zod';
 import type { ZolaClient } from '../client.js';
 import { MobileEnvelope, ToolResult, jsonResult, pickDefined } from '../types.js';
 import { CONFIRM_NOTE, confirmTokenParam, confirmWrite, diffFields, type GatedResult, type ServerContext } from './_confirm.js';
 import { familyMeta } from './hints.js';
 
-export async function listPages(client: ZolaClient): Promise<ToolResult> {
-  const response = await client.requestMobile<MobileEnvelope<unknown>>(
+const PAGE_VIEWS = ['compact', 'full'] as const;
+
+const PAGE_VIEW_NOTE =
+  'compact keeps each page\'s ids, titles, intro text, order and visibility, and counts its content (faqs_count, ' +
+  'photos_count, …) instead of returning it. Ask for "full" only for content no other tool lists, such as photos or ' +
+  'the wedding party; it is very large.';
+
+/** Settings of a page that are worth a line; its content has its own tools. */
+const PAGE_FIELDS = [
+  'page_id', 'type', 'menu_title', 'nav_title', 'title', 'description', 'intro_copy', 'slug', 'hidden', 'display_order',
+] as const;
+
+function compactPage(page: Record<string, unknown>) {
+  const settings = PAGE_FIELDS.filter((k) => page[k] != null).map((k) => [k, page[k]]);
+  const counts = Object.entries(page)
+    .filter(([, v]) => Array.isArray(v) && v.length > 0)
+    .map(([k, v]) => [`${k}_count`, (v as unknown[]).length]);
+  return Object.fromEntries([...settings, ...counts]) as Record<string, unknown>;
+}
+
+/** The site's pages and theme, without the page content, fonts and app promos. */
+function compactSite(site: Record<string, unknown>) {
+  const pages = Object.entries(site).filter(
+    ([, v]) => v !== null && typeof v === 'object' && 'page_id' in v
+  ) as [string, Record<string, unknown>][];
+  return {
+    theme_v2: site.theme_v2,
+    ordered_page_ids: site.ordered_page_ids,
+    ...Object.fromEntries(pages.map(([k, page]) => [k, compactPage(page)])),
+  };
+}
+
+export async function listPages(client: ZolaClient, args: { view?: string } = {}): Promise<ToolResult> {
+  const response = await client.requestMobile<MobileEnvelope<Record<string, unknown>>>(
     'GET',
     '/v3/websites/pages/wedding-accounts/full'
   );
-  return jsonResult(response.data);
+  return jsonResult(resolveView(args.view, PAGE_VIEWS) === 'full' ? response.data : compactSite(response.data));
 }
 
 export async function setPageHidden(client: ZolaClient, args: {
@@ -174,9 +207,10 @@ export async function updateWeddingSettings(client: ZolaClient, args: {
 export function registerWebsiteTools(server: McpServer, client: ZolaClient): void {
   server.registerTool('list_pages', {
     description: 'List all wedding-website pages with their IDs, types, display order, visibility, and theme info',
+    inputSchema: z.object({ view: viewParam(PAGE_VIEWS, { note: PAGE_VIEW_NOTE }) }),
     annotations: { readOnlyHint: true, openWorldHint: true },
     _meta: familyMeta('lookup'),
-  }, () => listPages(client));
+  }, (args) => listPages(client, args));
 
   server.registerTool('set_page_hidden', {
     description: 'Show or hide a page on the wedding website (e.g., hide the RSVP page until invites go out)',

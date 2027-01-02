@@ -47,7 +47,7 @@ describe('website-theme tools', () => {
     } as never);
     await searchThemes(client, {});
     expect(reqSpy).toHaveBeenCalledWith('POST', '/v3/themes/search', {
-      limit: 50,
+      limit: 10,
       offset: 0,
       theme_layout_types: ['MULTI_PAGE'],
     });

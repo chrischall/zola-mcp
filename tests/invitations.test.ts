@@ -134,13 +134,14 @@ describe('invitation (card-project) tools', () => {
       const [, path, body] = reqSpy.mock.calls[0]!;
       expect(path).toBe('/v3/card-catalog/search/faceted');
       expect((body as { lead_card_type: string }).lead_card_type).toBe('INVITATION');
-      expect((body as { limit: number }).limit).toBe(50);
+      expect(body).toMatchObject({ limit: 10, offset: 0 });
     });
 
     it('searchCardCatalog accepts card_type override', async () => {
       reqSpy.mockResolvedValueOnce({ data: { suites: [] } } as never);
-      await searchCardCatalog(client, { card_type: 'SAVE_THE_DATE', limit: 20 });
-      const body = reqSpy.mock.calls[0]![2] as { lead_card_type: string; limit: number };
+      await searchCardCatalog(client, { card_type: 'SAVE_THE_DATE', limit: 20, offset: 40 });
+      const body = reqSpy.mock.calls[0]![2] as { lead_card_type: string; limit: number; offset: number };
+      expect(body.offset).toBe(40);
       expect(body.lead_card_type).toBe('SAVE_THE_DATE');
       expect(body.limit).toBe(20);
     });

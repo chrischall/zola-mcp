@@ -6,12 +6,63 @@ import { pathSegment } from '../path.js';
 import { MobileEnvelope, ToolResult, jsonResult } from '../types.js';
 import { familyMeta } from './hints.js';
 
+interface DashboardItem {
+  title?: string | null;
+  subtitle?: string | null;
+  unread?: boolean;
+}
+
+interface DashboardGroup {
+  type: string;
+  title: string;
+  items?: DashboardItem[] | null;
+  tag_display_string?: string;
+  has_published_website?: boolean;
+  has_onboarded_guestlist?: boolean;
+  booked_vendors?: { uuid?: string; vendor_name?: string; vendor_type?: string }[];
+}
+
+interface Dashboard {
+  modules?: { title?: string; subtitle?: string; items?: DashboardItem[] | null }[] | null;
+  groups?: DashboardGroup[] | null;
+}
+
+const dashboardItems = (items: DashboardItem[] | null | undefined) =>
+  (items ?? []).map(({ title, subtitle, unread }) => ({ title, subtitle, unread }));
+
+/**
+ * The dashboard's progress lines, without what it repeats from other tools.
+ *
+ * Its WEBSITE group embeds the entire wedding website (~136 KB of a ~163 KB
+ * answer, Jan 2027), which `list_pages` and the page tools return, and each
+ * booked vendor embeds a storefront card, which `list_vendors` covers. The rest
+ * of the bulk is artwork and app links.
+ */
+function projectDashboard(dashboard: Dashboard) {
+  return {
+    highlights: (dashboard.modules ?? []).map((m) => ({
+      title: m.title,
+      subtitle: m.subtitle,
+      items: dashboardItems(m.items),
+    })),
+    groups: (dashboard.groups ?? []).map((g) => ({
+      type: g.type,
+      title: g.title,
+      status: g.tag_display_string,
+      has_published_website: g.has_published_website,
+      has_onboarded_guestlist: g.has_onboarded_guestlist,
+      items: dashboardItems(g.items),
+      booked_vendors: g.booked_vendors?.map(({ uuid, vendor_name, vendor_type }) => ({ uuid, vendor_name, vendor_type })),
+    })),
+  };
+}
+
 export async function getWeddingDashboard(client: ZolaClient): Promise<ToolResult> {
-  const response = await client.requestMobile<MobileEnvelope<unknown>>(
+  const response = await client.requestMobile<MobileEnvelope<Dashboard>>(
     'GET',
     '/v4/your-wedding'
   );
-  return jsonResult(response.data);
+  return jsonResult(projectDashboard(response.data));
 }
 
 export async function searchStorefronts(client: ZolaClient, args: {
@@ -61,7 +112,7 @@ export async function listFavorites(client: ZolaClient): Promise<ToolResult> {
 
 export function registerDiscoverTools(server: McpServer, client: ZolaClient): void {
   server.registerTool('get_wedding_dashboard', {
-    description: 'Get the wedding planning dashboard overview (invites, paper, planning progress)',
+    description: 'Get the wedding planning dashboard overview (registry, invites, vendors, guest list, website, budget and checklist progress). For website content use list_pages; for vendor details use list_vendors.',
     annotations: { readOnlyHint: true, openWorldHint: true },
     _meta: familyMeta('lookup', { aliases: ['wedding planning', 'wedding checklist'] }),
   }, () => getWeddingDashboard(client));
