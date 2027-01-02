@@ -209,26 +209,29 @@ guests (nothing to preserve). Note the directory read returns the **flat** guest
 shape above — not a `{ guest: {...} }` wrapper.
 
 **Contact details (`update_guest`).** Directory guests carry `email_address`,
-`mobile_phone` and `home_phone`, null when unset. Tested live (Jan 2027) on two
+`mobile_phone` and `home_phone`, null when unset. Tested live (Jan 2027) on three
 households, restoring each and comparing the whole directory after every write:
 
 - **PRIMARY guest:** the PUT persists `email_address`, `mobile_phone`,
   `first_name` and `family_name`. Email and phone are stored verbatim: no
   reformatting of `(555) 555-0142`.
-- **PARTNER guest:** the PUT persists `first_name` and `family_name`, but it
+- **PARTNER and CHILD guests:** the PUT persists `first_name` and `family_name`, but it
   answers 2xx and silently drops `email_address` and
   `mobile_phone`; both read back null. `update_guest` refuses them before
   writing.
 - **Clearing:** sending `email_address: null` on the PRIMARY guest clears it.
   `update_guest` does not expose this.
-- **Renaming recomputes `envelope_recipient`:** after renaming either guest
-  it held the new name although the old value was sent back. Writing the old
-  names back restored it. The household's envelope already matched its guests'
-  names; a customised one was not tested.
+- **`envelope_recipient` is server-controlled here:** a different value sent in
+  this PUT was ignored. Where the envelope had Zola's own wording (`A and B
+  Surname`), renaming the PRIMARY or PARTNER guest made Zola recompute it. Where
+  it looked hand-edited (`A Surname & …`, one household), renaming the PRIMARY
+  guest left it alone, so it kept the old name. Renaming that household's CHILD,
+  who is not named on it, left it alone too.
 - Nothing else in the directory changed: every `event_invitations` entry, with
   its `id`, read back identical, as did every other household.
 
-**Not tested live:** any write to a CHILD guest, and a guest that has `tags` (the test account has none). `update_guest` re-reads the
+**Not tested live:** a guest that has `tags` (the test account has none).
+`update_guest` re-reads the
 directory after the PUT and throws if a requested value is not there, so an
 unsupported write fails instead of looking like a success.
 
