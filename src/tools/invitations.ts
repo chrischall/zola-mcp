@@ -65,6 +65,7 @@ export async function getCardSuite(client: ZolaClient, args: { suite_uuid: strin
 export async function searchCardCatalog(client: ZolaClient, args: {
   card_type?: string;
   limit?: number;
+  offset?: number;
 }): Promise<ToolResult> {
   const response = await client.requestMobile<MobileEnvelope<unknown>>(
     'POST',
@@ -72,8 +73,8 @@ export async function searchCardCatalog(client: ZolaClient, args: {
     {
       lead_card_types: [],
       include_updated_proof_module: true,
-      limit: args.limit ?? 50,
-      offset: 0,
+      limit: args.limit ?? 10,
+      offset: args.offset ?? 0,
       digital_suite: false,
       include_lead_card_type_metadata: true,
       lead_card_type: args.card_type ?? 'INVITATION',
@@ -309,7 +310,8 @@ export function registerInvitationTools(server: McpServer, client: ZolaClient): 
     description: 'Search the invitation design catalog. Faceted search returning suites matching the requested card type.',
     inputSchema: z.object({
       card_type: z.string().optional().describe('Lead card type: INVITATION (default), SAVE_THE_DATE, WEDDING_SHOWER_INVITATION, REHEARSAL_DINNER_INVITATION, THANK_YOU_CARD, etc.'),
-      limit: z.number().optional().describe('Max suites to return. Default: 50.'),
+      limit: z.number().optional().describe('Max suites to return, about 6 KB each. Default: 10; page with offset.'),
+      offset: z.number().optional().describe('Suites to skip. Default: 0.'),
     }),
     annotations: { readOnlyHint: true, openWorldHint: true },
     _meta: familyMeta('lookup'),

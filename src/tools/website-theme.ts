@@ -25,7 +25,7 @@ export async function searchThemes(client: ZolaClient, args: {
   theme_layout_types?: ThemeLayoutType[];
 }): Promise<ToolResult> {
   const body = {
-    limit: args.limit ?? 50,
+    limit: args.limit ?? 10,
     offset: args.offset ?? 0,
     theme_layout_types: args.theme_layout_types ?? ['MULTI_PAGE'],
   };
@@ -176,7 +176,7 @@ export function registerWebsiteThemeTools(server: McpServer, client: ZolaClient)
   server.registerTool('search_themes', {
     description: 'Browse the catalog of available wedding-website themes',
     inputSchema: z.object({
-      limit: z.number().optional().describe('Default 50'),
+      limit: z.number().optional().describe('Theme groups to return, about 6 KB each. Default 10; page with offset.'),
       offset: z.number().optional().describe('Default 0'),
       theme_layout_types: z.array(z.enum(['MULTI_PAGE', 'SINGLE_PAGE'])).optional().describe('Default ["MULTI_PAGE"]'),
     }),
