@@ -18,11 +18,11 @@ const MOCK_GUEST = {
   email_address: null,
   home_phone: '',
   mobile_phone: null,
-  address1: '3839 N Alta Vista Terrace',
+  address1: '123 Example Street',
   address2: '',
-  city: 'Chicago',
+  city: 'Springfield',
   state_province: 'IL',
-  postal_code: '60613',
+  postal_code: '62701',
   country_code: 'US',
   latitude: null,
   longitude: null,
@@ -104,7 +104,7 @@ describe('guest tools (mobile API)', () => {
     const result = await listGuests(client);
 
     const text = textOf(result) as string;
-    for (const leaked of ['Alta Vista', 'Apt 2', 'Chicago', '60613', 'pat@example.com', '555-0100', '555-0101']) {
+    for (const leaked of ['Example Street', 'Apt 2', 'Springfield', '62701', 'pat@example.com', '555-0100', '555-0101']) {
       expect(text).not.toContain(leaked);
     }
     const parsed = JSON.parse(text);
@@ -164,16 +164,16 @@ describe('guest tools (mobile API)', () => {
       guests: [
         {
           guest_id: 4000099, relationship_type: 'PRIMARY', prefix: null, first_name: 'Pat', middle_name: null,
-          family_name: 'Morgan', suffix: null, address1: '3839 N Alta Vista Terrace', address2: null,
-          city: 'Chicago', state_province: 'IL', postal_code: '60613', country_code: 'US',
+          family_name: 'Morgan', suffix: null, address1: '123 Example Street', address2: null,
+          city: 'Springfield', state_province: 'IL', postal_code: '62701', country_code: 'US',
           affiliation: 'PARTNER_FAMILY_FRIEND', tier: 'A', source: 'IOS', rsvp: 'NO_RESPONSE',
           event_invitations: [{ id: 5000001, event_id: 2000001, meal_option_id: null, rsvp_type: 'NO_RESPONSE', rsvp_at: null }],
           tags: [],
         },
         {
           guest_id: 4000100, relationship_type: 'PARTNER', prefix: null, first_name: 'Sam', middle_name: null,
-          family_name: 'Morgan', suffix: null, address1: '3839 N Alta Vista Terrace', address2: null,
-          city: 'Chicago', state_province: 'IL', postal_code: '60613', country_code: 'US',
+          family_name: 'Morgan', suffix: null, address1: '123 Example Street', address2: null,
+          city: 'Springfield', state_province: 'IL', postal_code: '62701', country_code: 'US',
           affiliation: 'PARTNER_FAMILY_FRIEND', tier: 'A', source: 'IOS', rsvp: 'NO_RESPONSE',
           event_invitations: [{ id: 5000002, event_id: 2000001, meal_option_id: null, rsvp_type: 'NO_RESPONSE', rsvp_at: null }],
           tags: [],
@@ -188,10 +188,10 @@ describe('guest tools (mobile API)', () => {
     plus_one_first_name: 'Sam',
     affiliation: 'PARTNER_FAMILY_FRIEND',
     event_ids: [2000001],
-    address1: '3839 N Alta Vista Terrace',
-    city: 'Chicago',
+    address1: '123 Example Street',
+    city: 'Springfield',
     state_province: 'IL',
-    postal_code: '60613',
+    postal_code: '62701',
   };
 
   type AddBody = { guests: Record<string, unknown>[]; [k: string]: unknown };
@@ -237,10 +237,10 @@ describe('guest tools (mobile API)', () => {
     const { guests } = reqSpy.mock.calls[0][2] as AddBody;
     for (const guest of guests) {
       expect(guest).toEqual(expect.objectContaining({
-        address1: '3839 N Alta Vista Terrace',
-        city: 'Chicago',
+        address1: '123 Example Street',
+        city: 'Springfield',
         state_province: 'IL',
-        postal_code: '60613',
+        postal_code: '62701',
         country_code: 'US',
         affiliation: 'PARTNER_FAMILY_FRIEND',
         tier: 'A',
@@ -335,7 +335,7 @@ describe('guest tools (mobile API)', () => {
             guest_group_id: 3000001,
             guests: [expect.objectContaining({
               city: 'Evanston',
-              address1: '3839 N Alta Vista Terrace',
+              address1: '123 Example Street',
             })],
           }),
         ],

@@ -202,8 +202,8 @@ describe('invitation (card-project) tools', () => {
       await setCardProjectGuests(client, {
         project_uuid: PROJECT_UUID,
         guest_groups: [
-          { guest_group_id: 152644460, enabled: true, guest_name_font_size_override: 17, address_font_size_override: 10 },
-          { guest_group_id: 152644417, enabled: false },
+          { guest_group_id: 3000001, enabled: true, guest_name_font_size_override: 17, address_font_size_override: 10 },
+          { guest_group_id: 3000002, enabled: false },
         ],
       });
       expect(reqSpy).toHaveBeenCalledWith(
@@ -211,8 +211,8 @@ describe('invitation (card-project) tools', () => {
         `/v3/card-projects/${PROJECT_UUID}/project-guest-groups`,
         {
           guest_group_requests: [
-            { guest_group_id: 152644460, enabled: true, guest_name_font_size_override: 17, address_font_size_override: 10 },
-            { guest_group_id: 152644417, enabled: false },
+            { guest_group_id: 3000001, enabled: true, guest_name_font_size_override: 17, address_font_size_override: 10 },
+            { guest_group_id: 3000002, enabled: false },
           ],
         }
       );

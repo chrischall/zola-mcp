@@ -131,8 +131,8 @@ curl -sS "${HJ[@]}" -X POST "$BASE/v3/guestlists/groups" -d '{
   "guests": [{
     "first_name": "Mike", "family_name": "Smith", "relationship_type": "PRIMARY",
     "source": "IOS", "affiliation": "PRIMARY_FRIEND", "tier": "A",
-    "address1": "123 Main St", "city": "Chicago", "state_province": "IL",
-    "postal_code": "60613", "country_code": "US",
+    "address1": "123 Main St", "city": "Springfield", "state_province": "IL",
+    "postal_code": "62701", "country_code": "US",
     "event_invitations": [{"id": null, "event_id": <event_id>, "rsvp_type": "NO_RESPONSE"}],
     "tags": []
   }]

@@ -17,16 +17,16 @@ The guest API lives at `https://www.zola.com/web-api/` — same base URL as `Zol
 ```json
 {
   "id": 3000001,
-  "uuid": "8617a2b9-d179-41df-805b-6aa28b33da1f",
+  "uuid": "00000000-0000-4000-8000-000000000001",
   "wedding_account_id": 1000001,
   "email_address": null,
   "home_phone": null,
   "mobile_phone": null,
-  "address_1": "3839 N Alta Vista Terrace",
+  "address_1": "123 Example Street",
   "address_2": null,
-  "city": "Chicago",
+  "city": "Springfield",
   "state_province": "IL",
-  "postal_code": "60613",
+  "postal_code": "62701",
   "country_code": "US",
   "affiliation": "PRIMARY_FRIEND",
   "tier": "A",
@@ -121,7 +121,7 @@ Based on JS bundle analysis and guest group data model:
 
 ```json
 {
-  "ids": [3000001, 152644468]
+  "ids": [3000001, 3000002]
 }
 ```
 
@@ -131,11 +131,11 @@ Confirmed: `{"ids": []}` returns 200 with empty body (no-op).
 
 ```json
 {
-  "address_1": "3839 N Alta Vista Terrace",
+  "address_1": "123 Example Street",
   "address_2": null,
-  "city": "Chicago",
+  "city": "Springfield",
   "state_province": "IL",
-  "postal_code": "60613",
+  "postal_code": "62701",
   "country_code": "US"
 }
 ```
