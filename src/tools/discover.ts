@@ -40,7 +40,7 @@ const dashboardItems = (items: DashboardItem[] | null | undefined) =>
  */
 function projectDashboard(dashboard: Dashboard) {
   return {
-    highlights: (dashboard.modules ?? []).map((m) => ({
+    modules: (dashboard.modules ?? []).map((m) => ({
       title: m.title,
       subtitle: m.subtitle,
       items: dashboardItems(m.items),
@@ -48,7 +48,7 @@ function projectDashboard(dashboard: Dashboard) {
     groups: (dashboard.groups ?? []).map((g) => ({
       type: g.type,
       title: g.title,
-      status: g.tag_display_string,
+      tag_display_string: g.tag_display_string,
       has_published_website: g.has_published_website,
       has_onboarded_guestlist: g.has_onboarded_guestlist,
       items: dashboardItems(g.items),
