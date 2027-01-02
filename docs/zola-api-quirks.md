@@ -230,10 +230,15 @@ households, restoring each and comparing the whole directory after every write:
 - Nothing else in the directory changed: every `event_invitations` entry, with
   its `id`, read back identical, as did every other household.
 
-**Not tested live:** a guest that has `tags` (the test account has none).
-`update_guest` re-reads the
-directory after the PUT and throws if a requested value is not there, so an
-unsupported write fails instead of looking like a success.
+**Tags.** A guest's `tags` are the seating chart's "guest categories" in the iOS
+app (chart settings → Edit guest categories), set from a seated guest's "Add a
+tag". Nothing on zola.com's guest list shows them. Each element is
+`{ "uuid", "name", "color" }`, all strings. Tested live (Jan 2027): an
+`update_guest` email change on a tagged PRIMARY guest left the tag as it was.
+
+`update_guest` re-reads the directory after the PUT and throws if a requested
+value is not there, so an unsupported write fails instead of looking like a
+success.
 
 ---
 
