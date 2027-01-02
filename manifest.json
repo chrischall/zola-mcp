@@ -164,6 +164,10 @@
       "description": "Add a new guest group"
     },
     {
+      "name": "add_partner",
+      "description": "Add a partner / plus-one to an existing household"
+    },
+    {
       "name": "update_guest",
       "description": "Update a guest's email, phone or name"
     },
@@ -430,6 +434,10 @@
     {
       "name": "invite_guest_to_event",
       "description": "Invite a single guest or guest group to an event (additive — does not affect other events)"
+    },
+    {
+      "name": "set_event_rsvps",
+      "description": "Mark guests or households attending, declined or no response for an event (bulk)"
     },
     {
       "name": "remove_event_invitation",

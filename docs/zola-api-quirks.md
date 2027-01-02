@@ -197,6 +197,19 @@ guest-list directory returns. Each element:
   invitations — the iOS app also fires a companion `PUT /v3/websites/events/{id}`,
   but its client-sent counts are ignored, so this MCP does **not** replicate it.
 
+**RSVPs (`set_event_rsvps`).** The same PUT persists `rsvp_type` on an existing
+invitation: `ATTENDING`, `DECLINED` and `NO_RESPONSE` all read back (live, Jan
+2027, on a throwaway household). Zola stamps `rsvp_at` itself, but going back to
+`NO_RESPONSE` leaves the last timestamp in place, so `rsvp_at` does not mean
+"has replied". The guest's top-level `rsvp` stayed `NO_RESPONSE` throughout:
+read `event_invitations[].rsvp_type`.
+
+**Adding a guest to a household (`add_partner`).** A guest sent in the PUT
+without a `guest_id` is created in that household. Tested live (Jan 2027) with
+one `PARTNER`, with an invitation; `envelope_recipient` was recomputed to name
+both. Adding a `CHILD` this way is untested. In both tests no other household
+changed.
+
 **Partial-update wipe risk (same family as §1).** Because the write replaces a
 guest's whole `event_invitations` array, any guest-group write that sends
 `event_invitations: []` will **wipe** that group's invitations.

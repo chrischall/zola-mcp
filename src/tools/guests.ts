@@ -105,7 +105,53 @@ function compactGroup(group: GuestGroup) {
   };
 }
 
-export async function listGuests(client: ZolaClient, args: { view?: string } = {}): Promise<ToolResult> {
+const MISSING_FIELDS = ['email', 'phone', 'address'] as const;
+const RSVP_FILTERS = ['ATTENDING', 'DECLINED', 'NO_RESPONSE'] as const;
+
+export interface GuestFilters {
+  guest_group_ids?: number[];
+  name?: string;
+  event_id?: number;
+  rsvp?: (typeof RSVP_FILTERS)[number];
+  missing?: Array<(typeof MISSING_FIELDS)[number]>;
+}
+
+/**
+ * Whether the household lacks a contact detail. An address needs a street line to
+ * be mailable, so this is stricter than compactGuest's has_address.
+ * Zola keeps email and phone on the PRIMARY guest only (quirks §5).
+ */
+function lacks(group: GuestGroup, field: (typeof MISSING_FIELDS)[number]): boolean {
+  const primary = group.guests.find((g) => g.relationship_type === 'PRIMARY') ?? group.guests[0];
+  if (field === 'email') return !primary?.email_address;
+  if (field === 'phone') return !primary?.mobile_phone;
+  return !primary?.address1;
+}
+
+/** The household test for the given filters (all must hold), or undefined when none is set. */
+function guestFilter(f: GuestFilters): ((group: GuestGroup) => boolean) | undefined {
+  if (f.rsvp && f.event_id === undefined) throw new Error('rsvp needs event_id: replies are recorded per event');
+  const words = f.name?.toLowerCase().split(/\s+/).filter(Boolean) ?? [];
+  const tests: Array<(group: GuestGroup) => boolean> = [];
+  if (f.guest_group_ids) tests.push((g) => f.guest_group_ids!.includes(g.guest_group_id));
+  if (words.length > 0) {
+    tests.push((g) => {
+      const text = [g.envelope_recipient, ...g.guests.map(guestName)].join(' ').toLowerCase();
+      return words.every((word) => text.includes(word));
+    });
+  }
+  if (f.event_id !== undefined) {
+    tests.push((g) => g.guests.some((guest) => (guest.event_invitations ?? []).some((inv) => {
+      const { event_id, rsvp_type } = (inv ?? {}) as { event_id?: unknown; rsvp_type?: unknown };
+      return event_id === f.event_id && (!f.rsvp || rsvp_type === f.rsvp);
+    })));
+  }
+  if (f.missing?.length) tests.push((g) => f.missing!.some((field) => lacks(g, field)));
+  return tests.length > 0 ? (g) => tests.every((test) => test(g)) : undefined;
+}
+
+export async function listGuests(client: ZolaClient, args: { view?: string } & GuestFilters = {}): Promise<ToolResult> {
+  const filter = guestFilter(args);
   const { weddingAccountId } = await client.getContext();
   const response = await client.requestMobile<MobileEnvelope<DirectoryResponse>>(
     'POST',
@@ -114,7 +160,12 @@ export async function listGuests(client: ZolaClient, args: { view?: string } = {
   );
   const { guest_groups, ...stats } = response.data;
   const rung = resolveView(args.view, GUEST_VIEWS);
-  return jsonResult({ stats, guest_groups: rung === 'full' ? guest_groups : guest_groups.map(compactGroup) });
+  const shown = filter ? guest_groups.filter(filter) : guest_groups;
+  return jsonResult({
+    stats,
+    ...(filter ? { matched_groups: shown.length } : {}),
+    guest_groups: rung === 'full' ? shown : shown.map(compactGroup),
+  });
 }
 
 /**
@@ -271,7 +322,8 @@ async function requireGuestGroup(
 
 /**
  * Write one household back with `edit` applied to each guest, through the
- * verified bulk/directory endpoint (docs/zola-api-quirks.md §5).
+ * verified bulk/directory endpoint (docs/zola-api-quirks.md §5). Guests in
+ * `added` carry no guest_id, so Zola creates them in the household.
  *
  * The PUT replaces full state, so the group and every guest go back as read.
  * Crucially that includes each guest's event_invitations — blanking them here
@@ -281,7 +333,8 @@ async function putGuestGroup(
   client: ZolaClient,
   weddingAccountId: number,
   group: GuestGroup,
-  edit: (guest: DirectoryGuest) => Partial<DirectoryGuest>
+  edit: (guest: DirectoryGuest) => Partial<DirectoryGuest>,
+  added: Record<string, unknown>[] = []
 ): Promise<MobileEnvelope<unknown>> {
   const body = {
     updated_guest_groups: [
@@ -298,12 +351,15 @@ async function putGuestGroup(
         thank_you_note_status: group.thank_you_note_status ?? 'NOT_STARTED',
         rsvp_question_answers: group.rsvp_question_answers ?? [],
         gift_count: group.gift_count ?? 0,
-        guests: group.guests.map((guest) => ({
-          ...guest,
-          ...edit(guest),
-          event_invitations: guest.event_invitations ?? [],
-          tags: guest.tags ?? [],
-        })),
+        guests: [
+          ...group.guests.map((guest) => ({
+            ...guest,
+            ...edit(guest),
+            event_invitations: guest.event_invitations ?? [],
+            tags: guest.tags ?? [],
+          })),
+          ...added,
+        ],
       },
     ],
   };
@@ -416,6 +472,70 @@ export async function updateGuest(
   });
 }
 
+/**
+ * Add a PARTNER to a household by sending the group back with one more guest,
+ * the one without a guest_id (live, Jan 2027; docs/zola-api-quirks.md §5).
+ */
+export async function addPartner(client: ZolaClient, args: {
+  guest_group_id: number;
+  first_name: string;
+  last_name?: string;
+  event_ids?: number[];
+}): Promise<ToolResult> {
+  const first_name = args.first_name.trim();
+  if (!first_name) throw new Error('first_name must not be blank');
+  const { weddingAccountId } = await client.getContext();
+  const group = await requireGuestGroup(client, weddingAccountId, args.guest_group_id);
+  const primary = group.guests.find((g) => g.relationship_type === 'PRIMARY');
+  if (!primary) throw new Error(`Guest group ${args.guest_group_id} has no PRIMARY guest to add a partner to`);
+  const existing = group.guests.find((g) => g.relationship_type === 'PARTNER');
+  if (existing) {
+    throw new Error(
+      `"${householdLabel(group)}" already has a partner, ${guestName(existing)} (guest ${existing.guest_id}); ` +
+        'use update_guest to change their name'
+    );
+  }
+
+  const text = (value: unknown) => (typeof value === 'string' ? value : undefined);
+  const primaryEvents = (primary.event_invitations as Array<{ event_id: number }> | null) ?? [];
+  const partner = {
+    first_name,
+    family_name: args.last_name?.trim() || primary.family_name,
+    relationship_type: 'PARTNER',
+    source: 'IOS',
+    affiliation: primary.affiliation ?? group.guest_group_affiliation,
+    tier: primary.tier ?? group.guest_group_tier,
+    ...present({
+      address1: text(primary.address1),
+      address2: text(primary.address2),
+      city: text(primary.city),
+      state_province: text(primary.state_province),
+      postal_code: text(primary.postal_code),
+      country_code: text(primary.country_code),
+    }),
+    event_invitations: (args.event_ids ?? primaryEvents.map((e) => e.event_id)).map((event_id) => ({
+      id: null,
+      event_id,
+      rsvp_type: 'NO_RESPONSE',
+    })),
+    tags: [],
+  };
+  await putGuestGroup(client, weddingAccountId, group, () => ({}), [partner]);
+
+  const stored = await findGuestGroup(client, weddingAccountId, args.guest_group_id);
+  const added = stored?.guests.find((g) => g.relationship_type === 'PARTNER');
+  if (!stored || !added) {
+    throw new Error('Zola accepted the update but did not save the partner: reading the guest list back does not show one.');
+  }
+  return jsonResult({
+    guest_group_id: stored.guest_group_id,
+    guest_id: added.guest_id,
+    name: guestName(added),
+    envelope_recipient: stored.envelope_recipient,
+    event_ids: ((added.event_invitations as Array<{ event_id: number }> | null) ?? []).map((e) => e.event_id),
+  });
+}
+
 export async function removeGuest(
   client: ZolaClient,
   args: { guest_group_id: number; confirmToken?: string },
@@ -461,9 +581,22 @@ export function registerGuestTools(server: McpServer, client: ZolaClient): void 
     description:
       'List all guest groups (households) with stats (total, invited, missing addresses). ' +
       'The default view carries names, ids, tier, invited/RSVP state and per-event invitations but no contact details; ' +
-      'pass view:"full" for addresses, emails and phone numbers.',
+      'pass view:"full" for addresses, emails and phone numbers. The whole list is long: narrow it with the filters, ' +
+      'which combine (a household must match all of them). Stats always cover the whole list.',
     inputSchema: z.object({
       view: viewParam(GUEST_VIEWS, { note: GUEST_VIEW_NOTE }),
+      guest_group_ids: z.array(z.number()).optional().describe('Only these households'),
+      name: z.string().optional().describe(
+        'Only households whose envelope name or members contain every word, in any case, e.g. "pat morgan"'
+      ),
+      event_id: z.number().optional().describe(
+        'Only households with someone invited to this event (event_entity_id from list_events)'
+      ),
+      rsvp: z.enum(RSVP_FILTERS).optional().describe('With event_id: only households where someone has this reply to it'),
+      missing: z.array(z.enum(MISSING_FIELDS)).optional().describe(
+        'Only households missing any of these on the primary guest, the one Zola keeps contact details on. "address" ' +
+          'means no street address, so a household with only a city or ZIP is listed although its has_address is true'
+      ),
     }),
     annotations: { readOnlyHint: true, openWorldHint: true },
     _meta: familyMeta('lookup', { aliases: ['guest list', 'guests', 'households'] }),
@@ -502,6 +635,24 @@ export function registerGuestTools(server: McpServer, client: ZolaClient): void 
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     _meta: familyMeta('change', { aliases: ['add a guest'] }),
   }, (args) => addGuest(client, args));
+
+  server.registerTool('add_partner', {
+    description:
+      'Add a partner / plus-one to a household already on the guest list. They take the primary guest\'s address and, ' +
+      'unless event_ids is given, are invited to the same events, unanswered. One partner per household; refuses when ' +
+      'there is one. Reads the household back and fails if Zola did not save them. Adds to the list only: nothing is ' +
+      'sent. For a new household use add_guest.',
+    inputSchema: z.object({
+      guest_group_id: z.number().describe('Guest group ID from list_guests'),
+      first_name: z.string().min(1),
+      last_name: z.string().optional().describe('Default: the primary guest\'s last name'),
+      event_ids: z.array(z.number()).optional().describe(
+        'Event ids from list_events to invite them to (default: the primary guest\'s events; [] for none)'
+      ),
+    }),
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    _meta: familyMeta('change', { aliases: ['add a plus-one'] }),
+  }, (args) => addPartner(client, args));
 
   server.registerTool('update_guest', {
     description:
